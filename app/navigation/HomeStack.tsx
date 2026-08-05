@@ -1,0 +1,142 @@
+import React from 'react';
+import { createStackNavigator } from '@react-navigation/stack';
+import HomeScreen from '../screens/HomeScreen';
+import PropertyDetailsScreen from '../screens/PropertyDetailsScreen';
+import AgentProfileScreen from '../screens/AgentProfileScreen';
+import RentNowInfoScreen from '../screens/RentNowInfoScreen';
+import BuyPropertyInfoScreen from '../screens/BuyPropertyInfoScreen';
+import CreatePropertyScreen from '../screens/CreatePropertyScreen';
+import SubscriptionScreen from '../screens/SubscriptionScreen';
+import DealSelectionScreen from '../screens/DealSelectionScreen';
+import { Property } from '../utils/mockData';
+
+export type HomeStackParamList = {
+  HomeMain: undefined;
+  PropertyDetails: {
+    property: Property;
+  };
+  AgentProfile: {
+    agentName?: string;
+    trustLevel?: string;
+  };
+  RentNowInfo: undefined;
+  BuyPropertyInfo: undefined;
+  CreateProperty: undefined;
+  Subscription: undefined;
+  DealSelection: {
+    property: Property;
+    sellerId: string;
+  };
+};
+
+const Stack = createStackNavigator<HomeStackParamList>();
+
+export default function HomeStack() {
+  return (
+    <Stack.Navigator>
+      <Stack.Screen 
+        name="HomeMain" 
+        component={HomeScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen 
+        name="PropertyDetails" 
+        component={PropertyDetailsScreen}
+        options={{ 
+          title: 'Property Details',
+          headerStyle: {
+            backgroundColor: '#fff',
+          },
+          headerTintColor: '#374151',
+          headerTitleStyle: {
+            fontWeight: '600',
+          },
+        }}
+      />
+      <Stack.Screen 
+        name="AgentProfile" 
+        component={AgentProfileScreen}
+        options={{ 
+          title: 'Agent Profile',
+          headerStyle: {
+            backgroundColor: '#fff',
+          },
+          headerTintColor: '#374151',
+          headerTitleStyle: {
+            fontWeight: '600',
+          },
+        }}
+      />
+      <Stack.Screen 
+        name="RentNowInfo" 
+        component={RentNowInfoScreen}
+        options={{ 
+          title: 'Rent Now',
+          headerStyle: {
+            backgroundColor: '#fff',
+          },
+          headerTintColor: '#374151',
+          headerTitleStyle: {
+            fontWeight: '600',
+          },
+        }}
+      />
+      <Stack.Screen 
+        name="BuyPropertyInfo" 
+        component={BuyPropertyInfoScreen}
+        options={{ 
+          title: 'Buy Property',
+          headerStyle: {
+            backgroundColor: '#fff',
+          },
+          headerTintColor: '#374151',
+          headerTitleStyle: {
+            fontWeight: '600',
+          },
+        }}
+      />
+      <Stack.Screen 
+        name="CreateProperty" 
+        component={CreatePropertyScreen}
+        options={{ 
+          title: 'Create Listing',
+          headerStyle: {
+            backgroundColor: '#fff',
+          },
+          headerTintColor: '#374151',
+          headerTitleStyle: {
+            fontWeight: '600',
+          },
+        }}
+      />
+      <Stack.Screen 
+        name="Subscription" 
+        component={SubscriptionScreen}
+        options={{ 
+          title: 'Subscription Plans',
+          headerStyle: {
+            backgroundColor: '#fff',
+          },
+          headerTintColor: '#374151',
+          headerTitleStyle: {
+            fontWeight: '600',
+          },
+        }}
+      />
+      <Stack.Screen 
+        name="DealSelection" 
+        component={DealSelectionScreen}
+        options={{ 
+          title: 'Choose Deal Type',
+          headerStyle: {
+            backgroundColor: '#fff',
+          },
+          headerTintColor: '#374151',
+          headerTitleStyle: {
+            fontWeight: '600',
+          },
+        }}
+      />
+    </Stack.Navigator>
+  );
+}
