@@ -40,13 +40,13 @@ export default function AppNavigator() {
 function BetaAccessDeniedScreen() {
   return (
     <View style={styles.betaAccessDenied}>
-      <Text style={styles.betaTitle}>VerifyHome Beta</Text>
+      <Text style={styles.betaTitle}>Landfinder Beta</Text>
       <Text style={styles.betaMessage}>
-        VerifyHome is currently in beta testing.
+        Landfinder is currently in beta testing.
         Access is limited to invited users only.
       </Text>
       <Text style={styles.betaSubtext}>
-        Thank you for your interest in VerifyHome!
+        Thank you for your interest in Landfinder!
         We'll be launching publicly soon.
       </Text>
     </View>

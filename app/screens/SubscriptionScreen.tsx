@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useUser } from '../context/UserContext';
-import { SubscriptionService, CommissionService } from '../shared/services/MockServices';
-import { SubscriptionPlan } from '../shared/types/database';
+import { SubscriptionService, CommissionService } from '@shared/services/MockServices';
+import { SubscriptionPlan } from '@shared/types/database';
 import { RoleCapabilities } from '../utils/RoleCapabilities';
 import { colors, spacing, borderRadius } from '../theme/colors';
 
@@ -94,7 +94,7 @@ export default function SubscriptionScreen({ navigation }: Props) {
       <View style={styles.errorContainer}>
         <Text style={styles.errorTitle}>No Subscription Required</Text>
         <Text style={styles.errorText}>
-          {currentUser?.role}s don't need a subscription to use VerifyHome.
+          {currentUser?.role}s don't need a subscription to use Landfinder.
         </Text>
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
           <Text style={styles.backButtonText}>Go Back</Text>
@@ -118,7 +118,7 @@ export default function SubscriptionScreen({ navigation }: Props) {
       <View style={styles.header}>
         <Text style={styles.title}>Choose Your Plan</Text>
         <Text style={styles.subtitle}>
-          Subscribe to list properties on VerifyHome as a {currentUser.role}
+          Subscribe to list properties on Landfinder as a {currentUser.role}
         </Text>
       </View>
 

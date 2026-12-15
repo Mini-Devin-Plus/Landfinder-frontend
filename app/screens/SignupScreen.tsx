@@ -94,7 +94,7 @@ export default function SignupScreen({ navigation }: Props) {
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
         <Text style={styles.title}>Create Account</Text>
-        <Text style={styles.subtitle}>Join VerifyHome today</Text>
+        <Text style={styles.subtitle}>Join Landfinder today</Text>
       </View>
 
       <View style={styles.form}>

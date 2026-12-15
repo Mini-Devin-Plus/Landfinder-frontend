@@ -82,7 +82,7 @@ export const MVPDealTypeSelector: React.FC<MVPDealTypeSelectorProps> = ({
           </View>
         </View>
         <Text style={styles.dealDescription}>
-          Funds held securely by VerifyHome until both parties confirm completion
+          Funds held securely by Landfinder until both parties confirm completion
         </Text>
         <View style={styles.dealFeatures}>
           <Text style={styles.featureText}>✅ Maximum protection</Text>

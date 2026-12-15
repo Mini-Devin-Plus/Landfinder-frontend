@@ -29,14 +29,73 @@ export class BetaUserService {
 
   // Initialize with pre-approved beta users
   static initialize(): void {
-    // Pre-populate with initial beta users (would come from backend)
     const initialBetaUsers: BetaUser[] = [
       {
         id: 'beta_001',
         userId: 'user_test_admin',
-        email: 'admin@verifyhome.com',
+        email: 'admin@landfinder.com',
         phone: '+234801***5678',
         role: 'SUPER_ADMIN',
+        invitedAt: new Date(),
+        activatedAt: new Date(),
+        isActive: true,
+        invitedBy: 'system',
+        cohort: 'alpha'
+      },
+      {
+        id: 'beta_002',
+        userId: '1',
+        email: 'john@landfinder.com',
+        phone: '+234801***5678',
+        role: 'Tenant',
+        invitedAt: new Date(),
+        activatedAt: new Date(),
+        isActive: true,
+        invitedBy: 'system',
+        cohort: 'alpha'
+      },
+      {
+        id: 'beta_003',
+        userId: '2',
+        email: 'sarah@landfinder.com',
+        phone: '+234801***5679',
+        role: 'Buyer',
+        invitedAt: new Date(),
+        activatedAt: new Date(),
+        isActive: true,
+        invitedBy: 'system',
+        cohort: 'alpha'
+      },
+      {
+        id: 'beta_004',
+        userId: '3',
+        email: 'mike@landfinder.com',
+        phone: '+234801***5680',
+        role: 'Agent',
+        invitedAt: new Date(),
+        activatedAt: new Date(),
+        isActive: true,
+        invitedBy: 'system',
+        cohort: 'alpha'
+      },
+      {
+        id: 'beta_005',
+        userId: '4',
+        email: 'david@landfinder.com',
+        phone: '+234801***5681',
+        role: 'Seller',
+        invitedAt: new Date(),
+        activatedAt: new Date(),
+        isActive: true,
+        invitedBy: 'system',
+        cohort: 'alpha'
+      },
+      {
+        id: 'beta_006',
+        userId: '5',
+        email: 'grace@landfinder.com',
+        phone: '+234801***5682',
+        role: 'Landlord',
         invitedAt: new Date(),
         activatedAt: new Date(),
         isActive: true,

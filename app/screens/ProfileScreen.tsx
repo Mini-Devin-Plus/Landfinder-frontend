@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
-import { User } from '../shared/types/database';
+import { User, UserSubscription } from '@shared/types/database';
 import { useUser } from '../context/UserContext';
-import { SubscriptionService } from '../shared/services/MockServices';
-import { UserSubscription } from '../shared/types/database';
+import { SubscriptionService } from '@shared/services/MockServices';
 import { RoleCapabilities } from '../utils/RoleCapabilities';
 import { colors, borderRadius, spacing } from '../theme/colors';
 

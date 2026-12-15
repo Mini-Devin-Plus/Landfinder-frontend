@@ -166,7 +166,7 @@ export const ScheduleCallScreen: React.FC<ScheduleCallScreenProps> = ({ route, n
         </View>
 
         <View style={styles.switchGroup}>
-          <Text style={styles.label}>Notify VerifyHome Admin</Text>
+          <Text style={styles.label}>Notify Landfinder Admin</Text>
           <Switch
             value={notifyAdmin}
             onValueChange={setNotifyAdmin}

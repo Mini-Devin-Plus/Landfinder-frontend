@@ -17,26 +17,10 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Mock admin users for demo
   const mockAdmins: AdminUser[] = [
-    {
-      id: 'admin_1',
-      name: 'Super Admin',
-      role: 'SUPER_ADMIN',
-      email: 'superadmin@verifyhome.com'
-    },
-    {
-      id: 'admin_2', 
-      name: 'Senior Admin',
-      role: 'SENIOR_ADMIN',
-      email: 'senioradmin@verifyhome.com'
-    },
-    {
-      id: 'admin_3',
-      name: 'Basic Admin',
-      role: 'ADMIN',
-      email: 'admin@verifyhome.com'
-    }
+    { id: 'admin_1', name: 'Super Admin', role: 'SUPER_ADMIN', email: 'superadmin@landfinder.com' },
+    { id: 'admin_2', name: 'Senior Admin', role: 'SENIOR_ADMIN', email: 'senioradmin@landfinder.com' },
+    { id: 'admin_3', name: 'Basic Admin', role: 'ADMIN', email: 'admin@landfinder.com' }
   ];
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -63,7 +47,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
   return (
     <div className="admin-portal">
       <div className="admin-header">
-        <h1>VerifyHome Admin Portal</h1>
+        <h1>Landfinder Admin Portal</h1>
       </div>
       
       <div className="admin-content">
@@ -125,9 +109,9 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLogin }) => {
           
           <div style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666' }}>
             <p><strong>Demo Credentials:</strong></p>
-            <p>Email: superadmin@verifyhome.com</p>
-            <p>Email: senioradmin@verifyhome.com</p>
-            <p>Email: admin@verifyhome.com</p>
+            <p>Email: superadmin@landfinder.com</p>
+            <p>Email: senioradmin@landfinder.com</p>
+            <p>Email: admin@landfinder.com</p>
             <p>Password: admin123</p>
           </div>
         </div>

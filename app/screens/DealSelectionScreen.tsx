@@ -183,7 +183,7 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
             <Text style={styles.modalTitle}>Standard Deal Acknowledgment</Text>
             <Text style={styles.modalText}>
               I understand this is a Standard Deal. Funds will transfer immediately after cooling-off period. 
-              VerifyHome records the transaction but does not hold funds. Disputes are limited to fraud.
+              Landfinder records the transaction but does not hold funds. Disputes are limited to fraud.
             </Text>
             
             <View style={styles.modalButtons}>

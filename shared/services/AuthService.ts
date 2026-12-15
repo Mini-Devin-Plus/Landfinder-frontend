@@ -14,7 +14,7 @@ const mockUsers: User[] = [
   {
     id: '1',
     name: 'John Tenant',
-    email: 'john@example.com',
+    email: 'john@landfinder.com',
     phone: '+2348012345678',
     role: 'Tenant',
     verificationStatus: 'Verified',
@@ -25,7 +25,7 @@ const mockUsers: User[] = [
   {
     id: '2',
     name: 'Sarah Buyer',
-    email: 'sarah@example.com',
+    email: 'sarah@landfinder.com',
     phone: '+2348012345679',
     role: 'Buyer',
     verificationStatus: 'Verified',
@@ -36,7 +36,7 @@ const mockUsers: User[] = [
   {
     id: '3',
     name: 'Mike Agent',
-    email: 'mike@example.com',
+    email: 'mike@landfinder.com',
     phone: '+2348012345680',
     role: 'Agent',
     verificationStatus: 'Verified',
@@ -47,7 +47,7 @@ const mockUsers: User[] = [
   {
     id: '4',
     name: 'David Seller',
-    email: 'david@example.com',
+    email: 'david@landfinder.com',
     phone: '+2348012345681',
     role: 'Seller',
     verificationStatus: 'Verified',
@@ -58,7 +58,7 @@ const mockUsers: User[] = [
   {
     id: '5',
     name: 'Grace Landlord',
-    email: 'grace@example.com',
+    email: 'grace@landfinder.com',
     phone: '+2348012345682',
     role: 'Landlord',
     verificationStatus: 'Verified',

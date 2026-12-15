@@ -153,7 +153,7 @@ export default function CreatePropertyScreen({ navigation }: Props) {
       <View style={styles.errorContainer}>
         <Text style={styles.errorTitle}>Subscription Required</Text>
         <Text style={styles.errorText}>
-          You need an active subscription to list properties on VerifyHome.
+          You need an active subscription to list properties on Landfinder.
         </Text>
         <TouchableOpacity 
           style={styles.subscribeButton} 
@@ -172,7 +172,7 @@ export default function CreatePropertyScreen({ navigation }: Props) {
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
         <Text style={styles.title}>Create Property Listing</Text>
-        <Text style={styles.subtitle}>Add your property to VerifyHome</Text>
+        <Text style={styles.subtitle}>Add your property to Landfinder</Text>
       </View>
 
       <View style={styles.form}>

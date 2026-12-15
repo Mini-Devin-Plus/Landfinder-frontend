@@ -86,7 +86,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ adminUser }) => 
       <div className="admin-card">
         <h2>Welcome, {adminUser.name}</h2>
         <p>Role: <strong>{adminUser.role}</strong></p>
-        <p>VerifyHome Admin Portal - System Management Dashboard</p>
+        <p>Landfinder Admin Portal - System Management Dashboard</p>
       </div>
 
       {systemHealth && (

@@ -37,11 +37,11 @@ export const BetaUserNotice: React.FC = () => {
         <Text style={[styles.badge, { backgroundColor: getCohortColor(betaUser.cohort) }]}>
           {getCohortLabel(betaUser.cohort)}
         </Text>
-        <Text style={styles.title}>You're in the VerifyHome Beta Program!</Text>
+        <Text style={styles.title}>You're in the Landfinder Beta Program!</Text>
       </View>
       <Text style={styles.description}>
         Help us improve by testing new features and providing feedback. 
-        Your experience helps shape the future of VerifyHome.
+        Your experience helps shape the future of Landfinder.
       </Text>
       <Text style={styles.note}>
         🔒 All your data is secure and your privacy is protected

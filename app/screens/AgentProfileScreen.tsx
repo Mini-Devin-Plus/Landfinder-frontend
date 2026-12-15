@@ -159,7 +159,7 @@ export default function AgentProfileScreen({ route, navigation }: Props) {
         </Text>
         <View style={styles.trustExplanation}>
           <Text style={styles.trustExplanationText}>
-            ✓ This agent has been verified by VerifyHome and achieved {agent.trustLevel} trust level 
+            ✓ This agent has been verified by Landfinder and achieved {agent.trustLevel} trust level 
             through our comprehensive verification process.
           </Text>
         </View>

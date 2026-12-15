@@ -1,4 +1,4 @@
-// Database Schema Types for VerifyHome MVP
+// Database Schema Types for Landfinder MVP
 
 // IMPORTANT: OwnershipContext enables auditability and trust enforcement
 // Required for future dispute resolution and fraud prevention

@@ -2,15 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import PropertyCard from '../components/PropertyCard';
-import VerifyHomeLogo from '../components/VerifyHomeLogo';
+import LandfinderLogo from '../components/LandfinderLogo';
 import { PropertyService, AgentService } from '@shared/services/MockServices';
 import { RoleCapabilities } from '../utils/RoleCapabilities';
 import { useUser } from '../context/UserContext';
-import { Property, Agent } from '../types/database';
+import { Property, Agent } from '@shared/types/database';
+import { colors, spacing, borderRadius } from '../theme/colors';
 
 export default function HomeScreen() {
   const navigation = useNavigation<any>();
-  const { currentUser } = useUser();
+  const { user: currentUser } = useUser();
   const [properties, setProperties] = useState<Property[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,7 +52,7 @@ export default function HomeScreen() {
 
     if (!RoleCapabilities.canListProperty(currentUser.role)) {
       Alert.alert(
-        'Access Denied', 
+        'Access Denied',
         RoleCapabilities.getUnauthorizedMessage(currentUser.role, 'list_property')
       );
       return;
@@ -64,14 +65,14 @@ export default function HomeScreen() {
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Header */}
       <View style={styles.header}>
-        <VerifyHomeLogo size="small" variant="horizontal" />
+        <LandfinderLogo size="small" variant="horizontal" />
         <Text style={styles.greeting}>Good morning</Text>
-        <Text style={styles.subGreeting}>Find your perfect home</Text>
+        <Text style={styles.subGreeting}>Find your perfect property</Text>
       </View>
 
       {/* Location Selector */}
       <TouchableOpacity style={styles.locationSelector}>
-        <Text style={styles.locationText}>📍 Lagos, Nigeria</Text>
+        <Text style={styles.locationText}>📍 Nigeria</Text>
         <Text style={styles.locationArrow}>▼</Text>
       </TouchableOpacity>
 
@@ -80,13 +81,13 @@ export default function HomeScreen() {
         <TextInput
           style={styles.searchInput}
           placeholder="Search properties, locations..."
-          placeholderTextColor="#9ca3af"
+          placeholderTextColor={colors.gray[400]}
         />
       </View>
 
       {/* Trust Indicators */}
       <View style={styles.trustSection}>
-        <Text style={styles.trustTitle}>Why Choose VerifyHome?</Text>
+        <Text style={styles.trustTitle}>Why Choose Landfinder?</Text>
         <View style={styles.trustIndicators}>
           <View style={styles.trustItem}>
             <Text style={styles.trustIcon}>🛡️</Text>
@@ -115,6 +116,12 @@ export default function HomeScreen() {
         </View>
         {loading ? (
           <Text style={styles.loadingText}>Loading properties...</Text>
+        ) : properties.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyIcon}>🏠</Text>
+            <Text style={styles.emptyTitle}>No properties yet</Text>
+            <Text style={styles.emptyText}>Properties will appear here once listed</Text>
+          </View>
         ) : (
           properties.map((property) => {
             const adaptedProperty = {
@@ -143,82 +150,80 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: colors.background,
   },
   header: {
-    paddingHorizontal: 20,
+    paddingHorizontal: spacing.xl,
     paddingTop: 60,
-    paddingBottom: 20,
+    paddingBottom: spacing.xl,
     alignItems: 'flex-start',
+    backgroundColor: colors.primary,
   },
   greeting: {
     fontSize: 28,
     fontWeight: '700',
-    color: '#1f2937',
+    color: colors.surface,
     marginBottom: 4,
+    marginTop: spacing.md,
   },
   subGreeting: {
     fontSize: 16,
-    color: '#6b7280',
+    color: colors.gray[200],
   },
   locationSelector: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginHorizontal: 20,
-    marginBottom: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.lg,
+    marginBottom: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
     elevation: 2,
   },
   locationText: {
     fontSize: 16,
-    color: '#374151',
+    color: colors.text.primary,
     fontWeight: '500',
   },
   locationArrow: {
     fontSize: 12,
-    color: '#9ca3af',
+    color: colors.text.secondary,
   },
   searchContainer: {
-    marginHorizontal: 20,
-    marginBottom: 24,
+    marginHorizontal: spacing.xl,
+    marginBottom: spacing.xxl,
   },
   searchInput: {
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.lg,
     paddingVertical: 14,
-    borderRadius: 8,
+    borderRadius: borderRadius.md,
     fontSize: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+    color: colors.text.primary,
     elevation: 2,
   },
   trustSection: {
-    marginHorizontal: 20,
-    marginBottom: 32,
-    padding: 20,
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
+    marginHorizontal: spacing.xl,
+    marginBottom: spacing.xxxl,
+    padding: spacing.xl,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
     elevation: 2,
   },
   trustTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#1f2937',
-    marginBottom: 16,
+    color: colors.primary,
+    marginBottom: spacing.lg,
     textAlign: 'center',
   },
   trustIndicators: {
@@ -231,44 +236,63 @@ const styles = StyleSheet.create({
   },
   trustIcon: {
     fontSize: 24,
-    marginBottom: 8,
+    marginBottom: spacing.sm,
   },
   trustLabel: {
     fontSize: 12,
-    color: '#6b7280',
+    color: colors.text.secondary,
     textAlign: 'center',
     fontWeight: '500',
   },
   propertiesSection: {
-    paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xl,
   },
   propertiesHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: spacing.lg,
   },
   sectionTitle: {
     fontSize: 20,
     fontWeight: '600',
-    color: '#1f2937',
+    color: colors.text.primary,
   },
   addButton: {
-    backgroundColor: '#10b981',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 6,
+    backgroundColor: colors.accent,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.sm,
   },
   addButtonText: {
-    color: '#fff',
+    color: colors.surface,
     fontSize: 14,
     fontWeight: '600',
   },
   loadingText: {
     fontSize: 16,
-    color: '#6b7280',
+    color: colors.text.secondary,
     textAlign: 'center',
-    paddingVertical: 20,
+    paddingVertical: spacing.xl,
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: spacing.xxxl,
+  },
+  emptyIcon: {
+    fontSize: 48,
+    marginBottom: spacing.lg,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.text.primary,
+    marginBottom: spacing.sm,
+  },
+  emptyText: {
+    fontSize: 14,
+    color: colors.text.secondary,
+    textAlign: 'center',
   },
 });

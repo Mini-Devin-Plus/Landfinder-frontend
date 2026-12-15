@@ -53,7 +53,7 @@ function App() {
     return (
       <div className="admin-portal">
         <div className="admin-header">
-          <h1>VerifyHome Admin Portal</h1>
+          <h1>Landfinder Admin Portal</h1>
         </div>
         <div className="admin-content">
           <div className="admin-card">
@@ -73,7 +73,7 @@ function App() {
       <div className="admin-portal">
         <div className="admin-header">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h1>VerifyHome Admin Portal</h1>
+            <h1>Landfinder Admin Portal</h1>
             <div>
               <span style={{ marginRight: '1rem' }}>
                 Welcome, {adminUser.name} ({adminUser.role})

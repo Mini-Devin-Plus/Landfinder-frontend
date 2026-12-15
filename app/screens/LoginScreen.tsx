@@ -141,10 +141,10 @@ export default function LoginScreen({ navigation }: Props) {
         <View style={styles.salesCopy}>
           <Text style={styles.salesTitle}>🚀 Join Nigeria's #1 Real Estate Platform</Text>
           <Text style={styles.salesText}>
-            ✓ 10,000+ Verified Properties  ✓ Secure Escrow Payments  ✓ Trusted by 50,000+ Users
+            ✓ Verified Properties  ✓ Secure Escrow Payments  ✓ Trusted Agents Nationwide
           </Text>
           <Text style={styles.salesSubtext}>
-            "VerifyHome helped me find my dream home safely and quickly!" - Happy Customer
+            "Landfinder helped me find and secure my property safely!" - Happy Customer
           </Text>
         </View>
       </View>

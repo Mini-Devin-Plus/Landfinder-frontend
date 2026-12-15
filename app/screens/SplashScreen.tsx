@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions } from 'react-native';
-import VerifyHomeLogo from '../components/VerifyHomeLogo';
+import LandfinderLogo from '../components/LandfinderLogo';
 import { BetaUserNotice } from '../components/mvp/BetaUserNotice';
 import { colors, spacing } from '../theme/colors';
 
@@ -32,15 +32,15 @@ export default function SplashScreen({ navigation }: Props) {
       {/* Scrolling Top Bar */}
       <View style={styles.scrollingContainer}>
         <Animated.View style={[styles.scrollingText, { transform: [{ translateX: scrollAnim }] }]}>
-          <Text style={styles.scrollText1}>VerifyHome, Own by LANDFINDER & SONS ROYAL HOMES. </Text>
-          <Text style={styles.scrollText2}>Manage by: TRADILINK AFRICA SOLUTION LIMITED </Text>
-          <Text style={styles.scrollText1}>VerifyHome, Own by LANDFINDER & SONS ROYAL HOMES. </Text>
-          <Text style={styles.scrollText2}>Manage by: TRADILINK AFRICA SOLUTION LIMITED</Text>
+          <Text style={styles.scrollText1}>Landfinder, Owned by LANDFINDER ROYAL INTEGRATED SERVICES LTD. </Text>
+          <Text style={styles.scrollText2}>Managed by: TRADILINK AFRICA SOLUTION LIMITED </Text>
+          <Text style={styles.scrollText1}>Landfinder, Owned by LANDFINDER ROYAL INTEGRATED SERVICES LTD. </Text>
+          <Text style={styles.scrollText2}>Managed by: TRADILINK AFRICA SOLUTION LIMITED</Text>
         </Animated.View>
       </View>
 
       <View style={styles.content}>
-        <VerifyHomeLogo size="large" variant="stacked" />
+        <LandfinderLogo size="large" variant="stacked" />
         <BetaUserNotice />
       </View>
       
@@ -59,9 +59,9 @@ export default function SplashScreen({ navigation }: Props) {
             ✓ Verified Properties Only  ✓ Secure Transactions  ✓ Escrow Protection  ✓ No Fake Listings
           </Text>
           <Text style={styles.salesSubtext}>
-            Join thousands of satisfied customers finding their dream homes safely
+            Join Nigerians finding and securing their dream properties safely
           </Text>
-          <Text style={styles.tagline}>Trust. Verify. Secure.</Text>
+          <Text style={styles.tagline}>Find It. Verify It. Own It.</Text>
         </View>
       </View>
     </View>
@@ -71,7 +71,7 @@ export default function SplashScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.surface, // Back to original color
+    backgroundColor: colors.primary,
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xxl,
     paddingVertical: 60,
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
   },
   tagline: {
     fontSize: 22,
-    color: colors.success, // Back to original green color
+    color: colors.secondary,
     fontWeight: '800', // Keep bolder
     marginTop: spacing.xxxl,
     letterSpacing: 2,
@@ -148,21 +148,21 @@ const styles = StyleSheet.create({
   salesTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: colors.text.primary, // Back to original text color
+    color: colors.surface,
     textAlign: 'center',
     marginBottom: spacing.sm,
   },
   salesText: {
     fontSize: 14,
     fontWeight: '600',
-    color: colors.text.primary, // Back to original text color
+    color: colors.secondary,
     textAlign: 'center',
     marginBottom: spacing.xs,
     lineHeight: 20,
   },
   salesSubtext: {
     fontSize: 12,
-    color: colors.text.secondary, // Back to original secondary text color
+    color: colors.gray[200],
     textAlign: 'center',
     fontStyle: 'italic',
   },

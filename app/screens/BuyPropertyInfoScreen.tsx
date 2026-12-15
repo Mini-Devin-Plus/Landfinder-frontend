@@ -163,7 +163,7 @@ export default function BuyPropertyInfoScreen({ route, navigation }: Props) {
 
       {/* Trust Section */}
       <View style={styles.trustSection}>
-        <Text style={styles.trustTitle}>Why buy through VerifyHome?</Text>
+        <Text style={styles.trustTitle}>Why buy through Landfinder?</Text>
         
         <View style={styles.trustItem}>
           <Text style={styles.trustIcon}>🛡️</Text>

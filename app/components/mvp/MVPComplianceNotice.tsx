@@ -36,7 +36,7 @@ export const MVPComplianceNotice: React.FC<MVPComplianceNoticeProps> = ({ type, 
         return {
           title: 'Trust & Safety',
           content: [
-            '👨💼 VerifyHome admins monitor for safety and compliance',
+            '👨💼 Landfinder admins monitor for safety and compliance',
             '🚨 Report inappropriate behavior anytime during calls',
             '📞 Admins can terminate calls if needed for safety',
             '🔍 All actions are logged and auditable'
@@ -59,7 +59,7 @@ export const MVPComplianceNotice: React.FC<MVPComplianceNoticeProps> = ({ type, 
     if (type === 'escrow_vs_standard') {
       Alert.alert(
         'Deal Types Explained',
-        'Escrow Deal: VerifyHome holds funds securely until both parties confirm completion. Recommended for maximum protection.\n\nStandard Deal: Direct agreement with audit trail. Lower fees but less protection.',
+        'Escrow Deal: Landfinder holds funds securely until both parties confirm completion. Recommended for maximum protection.\n\nStandard Deal: Direct agreement with audit trail. Lower fees but less protection.',
         [{ text: 'OK' }]
       );
     }
