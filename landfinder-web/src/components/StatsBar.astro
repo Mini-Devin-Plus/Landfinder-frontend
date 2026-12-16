@@ -1,0 +1,21 @@
+---
+const stats = [
+  { value: '6+', label: 'Cities Covered' },
+  { value: '100%', label: 'Listings Verified' },
+  { value: '₦0', label: 'Hidden Fees' },
+  { value: '24/7', label: 'In-App Support' },
+];
+---
+
+<section class="bg-gold py-12">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-8">
+      {stats.map(stat => (
+        <div class="text-center">
+          <p class="text-3xl font-bold text-navy">{stat.value}</p>
+          <p class="text-navy/70 text-sm font-medium mt-1">{stat.label}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>

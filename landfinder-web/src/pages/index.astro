@@ -1,0 +1,53 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Navbar from '../components/Navbar.astro';
+import Hero from '../components/Hero.astro';
+import StatsBar from '../components/StatsBar.astro';
+import HowItWorks from '../components/HowItWorks.astro';
+import Features from '../components/Features.astro';
+import ForAgents from '../components/ForAgents.astro';
+import BlogPreview from '../components/BlogPreview.astro';
+import DownloadCTA from '../components/DownloadCTA.astro';
+import Footer from '../components/Footer.astro';
+
+const blogPosts = [
+  {
+    slug: 'how-to-verify-property-nigeria',
+    title: 'How to Verify a Property in Nigeria Before Paying Any Money',
+    excerpt: 'The 5 documents every buyer must demand and how fraudsters operate in the Nigerian property market.',
+    date: 'December 2024',
+    readTime: '6 min read',
+    category: 'Buyer Guide',
+  },
+  {
+    slug: 'lagos-vs-abuja-property-investment-2025',
+    title: 'Lagos vs Abuja: Where Should You Invest in Nigerian Property in 2025?',
+    excerpt: 'A data-driven comparison of rental yields, growth corridors, and investment potential in both cities.',
+    date: 'December 2024',
+    readTime: '8 min read',
+    category: 'Investment',
+  },
+  {
+    slug: 'what-is-fund-protection-property-deals',
+    title: 'What Is Fund Protection and Why Every Nigerian Property Deal Should Use It',
+    excerpt: 'How Flutterwave and Paystack split payments protect buyers and sellers without anyone holding your money.',
+    date: 'December 2024',
+    readTime: '5 min read',
+    category: 'Fund Protection',
+  },
+];
+---
+
+<BaseLayout title="Landfinder — Find It. Verify It. Own It. | Nigerian Property Platform">
+  <Navbar />
+  <main>
+    <Hero />
+    <StatsBar />
+    <HowItWorks />
+    <Features />
+    <ForAgents />
+    <BlogPreview posts={blogPosts} />
+    <DownloadCTA />
+  </main>
+  <Footer />
+</BaseLayout>
