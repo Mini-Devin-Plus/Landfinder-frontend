@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { useUser } from '../context/UserContext';
-import { OTPService } from '@shared/services/OTPService';
 import { colors, spacing, borderRadius } from '../theme/colors';
 
 type Props = {
@@ -9,7 +8,7 @@ type Props = {
 };
 
 export default function LoginScreen({ navigation }: Props) {
-  const { loginWithOTP, loading } = useUser();
+  const { loginWithOTP, sendLoginOTP, loading } = useUser();
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSessionId, setOtpSessionId] = useState('');
@@ -25,7 +24,7 @@ export default function LoginScreen({ navigation }: Props) {
     setSendingOtp(true);
     try {
       console.log('[LOGIN] Attempting to send OTP to:', phone.trim());
-      const result = await OTPService.sendOTP(phone.trim(), 'login');
+      const result = await sendLoginOTP(phone.trim());
       console.log('[LOGIN] OTP Service result:', result);
       
       if (result.success && result.sessionId) {

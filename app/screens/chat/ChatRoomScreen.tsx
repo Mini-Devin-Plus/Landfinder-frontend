@@ -10,7 +10,7 @@ import {
   Platform
 } from 'react-native';
 import { MessageWithSender } from '../../types/chat';
-import { ChatService, ChatRealtimeService } from '../../shared/services/MockServices';
+import { ChatService, ChatRealtimeService } from '@shared/services/MockServices';
 import { useUser } from '../../context/UserContext';
 
 interface ChatRoomScreenProps {

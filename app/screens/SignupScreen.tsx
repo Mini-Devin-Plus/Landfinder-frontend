@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
-import { OTPService } from '@shared/services/OTPService';
 import { colors, spacing, borderRadius } from '../theme/colors';
 
 type Props = {
@@ -12,7 +11,7 @@ type Props = {
 type UserRole = 'Tenant' | 'Buyer' | 'Agent' | 'Seller' | 'Landlord';
 
 export default function SignupScreen({ navigation }: Props) {
-  const { signupWithOTP, loading } = useUser();
+  const { signupWithOTP, sendLoginOTP, loading } = useUser();
   const [selectedRole, setSelectedRole] = useState<UserRole>('Tenant');
   const [formData, setFormData] = useState({
     name: '',
@@ -41,7 +40,7 @@ export default function SignupScreen({ navigation }: Props) {
     setSendingOtp(true);
     try {
       console.log('[SIGNUP] Attempting to send OTP to:', formData.phone.trim());
-      const result = await OTPService.sendOTP(formData.phone.trim(), 'signup');
+      const result = await sendLoginOTP(formData.phone.trim());
       console.log('[SIGNUP] OTP Service result:', result);
       
       if (result.success && result.sessionId) {

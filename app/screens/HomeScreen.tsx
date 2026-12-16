@@ -41,7 +41,7 @@ export default function HomeScreen() {
   };
 
   const handlePropertyPress = (property: Property) => {
-    navigation.navigate('PropertyDetails', { property });
+    navigation.navigate('PropertyDetails', { propertyId: property.id });
   };
 
   const handleAddProperty = () => {

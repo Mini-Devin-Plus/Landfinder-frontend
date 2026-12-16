@@ -1,25 +1,19 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { User } from '@shared/types/database';
-import { AuthService } from '@shared/services/AuthService';
-import { UserService } from '@shared/services/UserService';
+import { api } from '../services/api';
 import { NativeStorage } from '../services/storage.native';
 import { WebStorage } from '../services/storage.web';
 
-// Initialize platform-specific storage
 const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
-AuthService.setStorage(storage);
 
 interface UserContextType {
   user: User | null;
   loading: boolean;
   loginWithOTP: (sessionId: string, otp: string) => Promise<void>;
   signupWithOTP: (userData: Omit<User, 'id' | 'phoneVerified' | 'createdAt' | 'updatedAt'>, sessionId: string, otp: string) => Promise<void>;
-  sendLoginOTP: (phoneNumber: string) => Promise<{ success: boolean; sessionId?: string; isNewUser?: boolean; error?: string }>;
-  verifyLoginOTP: (sessionId: string, otp: string, userData?: Omit<User, 'id' | 'phone' | 'phoneVerified' | 'createdAt' | 'updatedAt'>) => Promise<{ success: boolean; user?: User; error?: string }>;
+  sendLoginOTP: (phoneNumber: string) => Promise<{ success: boolean; sessionId?: string; error?: string }>;
   logout: () => Promise<void>;
-  sendSensitiveActionOTP: (purpose: 'escrow_confirmation' | 'admin_approval' | 'sensitive_action') => Promise<{ success: boolean; sessionId?: string; error?: string }>;
-  verifySensitiveActionOTP: (sessionId: string, otp: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
@@ -28,32 +22,40 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    checkAuthStatus();
-  }, []);
+  useEffect(() => { restoreSession(); }, []);
 
-  const checkAuthStatus = async () => {
+  const restoreSession = async () => {
     try {
-      const userId = await AuthService.getCurrentUserId();
-      if (userId) {
-        const userData = await UserService.getUserById(userId);
-        if (userData && userData.phoneVerified) {
-          setUser(userData);
-        } else {
-          await AuthService.logout();
-        }
+      const token = await storage.getItem('sessionToken');
+      if (token) {
+        const data = await api.get<any>('/users/me', token);
+        setUser(mapUser(data));
       }
-    } catch (error) {
-      console.error('Error checking auth status:', error);
+    } catch {
+      await storage.removeItem('sessionToken');
     } finally {
       setLoading(false);
     }
   };
 
+  const sendLoginOTP = async (phoneNumber: string) => {
+    try {
+      const data = await api.post<any>('/auth/send-otp', { phone: phoneNumber });
+      return { success: true, sessionId: data.sessionId };
+    } catch (error) {
+      console.log('[API ERROR]', error instanceof Error ? error.message : error);
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to send OTP' };
+    }
+  };
+
   const loginWithOTP = async (sessionId: string, otp: string) => {
-    const result = await verifyLoginOTP(sessionId, otp);
-    if (!result.success) {
-      throw new Error(result.error || 'Login failed');
+    setLoading(true);
+    try {
+      const data = await api.post<any>('/auth/verify-otp', { sessionId, otp });
+      await storage.setItem('sessionToken', data.sessionToken);
+      setUser(mapUser(data.user));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -62,33 +64,15 @@ export function UserProvider({ children }: { children: ReactNode }) {
     sessionId: string,
     otp: string
   ) => {
-    const result = await verifyLoginOTP(sessionId, otp, userData);
-    if (!result.success) {
-      throw new Error(result.error || 'Signup failed');
-    }
-  };
-
-  const sendLoginOTP = async (phoneNumber: string) => {
     setLoading(true);
     try {
-      return await AuthService.sendLoginOTP(phoneNumber);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const verifyLoginOTP = async (
-    sessionId: string,
-    otp: string,
-    userData?: Omit<User, 'id' | 'phone' | 'phoneVerified' | 'createdAt' | 'updatedAt'>
-  ) => {
-    setLoading(true);
-    try {
-      const result = await AuthService.verifyLoginOTP(sessionId, otp, userData);
-      if (result.success && result.user) {
-        setUser(result.user);
-      }
-      return result;
+      const data = await api.post<any>('/auth/verify-otp', {
+        sessionId,
+        otp,
+        userData: { name: userData.name, email: userData.email, role: userData.role }
+      });
+      await storage.setItem('sessionToken', data.sessionToken);
+      setUser(mapUser(data.user));
     } finally {
       setLoading(false);
     }
@@ -97,43 +81,38 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     setLoading(true);
     try {
-      await AuthService.logout();
+      const token = await storage.getItem('sessionToken');
+      if (token) await api.post('/auth/logout', {}, token).catch(() => {});
+      await storage.removeItem('sessionToken');
       setUser(null);
     } finally {
       setLoading(false);
     }
   };
 
-  const sendSensitiveActionOTP = async (purpose: 'escrow_confirmation' | 'admin_approval' | 'sensitive_action') => {
-    if (!user) return { success: false, error: 'User not authenticated' };
-    return await AuthService.sendSensitiveActionOTP(user.phone, purpose);
-  };
-
-  const verifySensitiveActionOTP = async (sessionId: string, otp: string) => {
-    return await AuthService.verifySensitiveActionOTP(sessionId, otp);
-  };
-
   return (
-    <UserContext.Provider value={{
-      user,
-      loading,
-      loginWithOTP,
-      signupWithOTP,
-      sendLoginOTP,
-      verifyLoginOTP,
-      logout,
-      sendSensitiveActionOTP,
-      verifySensitiveActionOTP,
-    }}>
+    <UserContext.Provider value={{ user, loading, loginWithOTP, signupWithOTP, sendLoginOTP, logout }}>
       {children}
     </UserContext.Provider>
   );
 }
 
+function mapUser(data: any): User {
+  return {
+    id: data.id,
+    name: data.name,
+    phone: data.phone,
+    email: data.email || '',
+    role: data.role,
+    phoneVerified: true,
+    verificationStatus: data.verificationStatus || 'Pending',
+    createdAt: new Date(),
+    updatedAt: new Date()
+  };
+}
+
 export function useUser() {
   const context = useContext(UserContext);
-  if (context === undefined) {
-    throw new Error('useUser must be used within a UserProvider');
-  }
+  if (!context) throw new Error('useUser must be used within a UserProvider');
   return context;
 }

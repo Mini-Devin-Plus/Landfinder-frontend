@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { CallSessionWithParticipants } from '../../types/call';
-import { CallService, CallRealtimeService } from '../../shared/services/MockServices';
+import { CallService, CallRealtimeService } from '@shared/services/MockServices';
 import { useUser } from '../../context/UserContext';
 
 interface CallListScreenProps {

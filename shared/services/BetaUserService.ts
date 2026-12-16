@@ -101,6 +101,18 @@ export class BetaUserService {
         isActive: true,
         invitedBy: 'system',
         cohort: 'alpha'
+      },
+      {
+        id: 'beta_007',
+        userId: 'dev_tester_001',
+        email: 'efreeson@gmail.com',
+        phone: '08060658537',
+        role: 'Seller',
+        invitedAt: new Date(),
+        activatedAt: new Date(),
+        isActive: true,
+        invitedBy: 'system',
+        cohort: 'alpha'
       }
     ];
 

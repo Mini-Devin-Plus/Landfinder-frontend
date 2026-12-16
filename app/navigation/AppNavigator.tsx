@@ -21,8 +21,8 @@ export default function AppNavigator() {
   if (loading) return <LoadingScreen />;
 
   // Main app: No admin access - admins use separate admin-web portal
-  // Check if user is in beta program
-  const isBetaUser = user ? BetaUserService.isBetaUser(user.id) : false;
+  // In dev mode, bypass beta gate so testing is not blocked
+  const isBetaUser = user ? (__DEV__ || BetaUserService.isBetaUser(user.id)) : false;
 
   return (
     <NavigationContainer>

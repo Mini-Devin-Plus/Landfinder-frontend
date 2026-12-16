@@ -8,7 +8,7 @@ import {
   Modal,
   Alert
 } from 'react-native';
-import { ChatService } from '../../shared/services/MockServices';
+import { ChatService } from '@shared/services/MockServices';
 import { useUser } from '../../context/UserContext';
 
 interface CreateGroupChatModalProps {

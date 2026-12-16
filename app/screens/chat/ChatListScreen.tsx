@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
 import { ChatRoomWithParticipants } from '../../types/chat';
-import { ChatService, ChatRealtimeService } from '../../shared/services/MockServices';
+import { ChatService, ChatRealtimeService } from '@shared/services/MockServices';
 import { useUser } from '../../context/UserContext';
-import { FeatureFlagService } from '../../shared/services/FeatureFlagService';
+import { FeatureFlagService } from '@shared/services/FeatureFlagService';
 import { MVPComplianceNotice } from '../../components/mvp/MVPComplianceNotice';
 
 interface ChatListScreenProps {

@@ -9,7 +9,7 @@ import {
   ScrollView,
   Switch
 } from 'react-native';
-import { CallService } from '../../shared/services/MockServices';
+import { CallService } from '@shared/services/MockServices';
 import { useUser } from '../../context/UserContext';
 
 interface ScheduleCallScreenProps {

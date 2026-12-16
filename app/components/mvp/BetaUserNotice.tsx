@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { BetaUserService } from '../../shared/services/BetaUserService';
+import { BetaUserService } from '@shared/services/BetaUserService';
 import { useUser } from '../../context/UserContext';
 
 export const BetaUserNotice: React.FC = () => {

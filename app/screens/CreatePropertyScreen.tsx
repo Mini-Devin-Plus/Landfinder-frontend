@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { useUser } from '../context/UserContext';
-import { PropertyService, SubscriptionService, PaymentService } from '../shared/services/MockServices';
+import { PropertyService, SubscriptionService, PaymentService } from '@shared/services/MockServices';
 import { RoleCapabilities } from '../utils/RoleCapabilities';
 import { colors, spacing, borderRadius } from '../theme/colors';
 
@@ -10,7 +10,7 @@ type Props = {
 };
 
 export default function CreatePropertyScreen({ navigation }: Props) {
-  const { currentUser } = useUser();
+  const { user: currentUser } = useUser();
   const [loading, setLoading] = useState(false);
   const [hasActiveSubscription, setHasActiveSubscription] = useState(false);
   const [checkingSubscription, setCheckingSubscription] = useState(true);

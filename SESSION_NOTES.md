@@ -366,64 +366,225 @@ git remote set-url origin https://github.com/Mini-Devin-Plus/Verifyhome-fronend.
 
 ---
 
+## Session 12 — Rebrand to Landfinder + Security Fix
+
+### What Was Done
+- Full rebrand from VerifyHome → **Landfinder**
+- Legal entity set: LANDFINDER ROYAL INTEGRATED SERVICES LTD
+- Manager set: TRADILINK AFRICA SOLUTION LIMITED
+- Tagline: "Find It. Verify It. Own It."
+- New color palette: Primary `#1B3A4B` (navy), Secondary `#C9A84C` (gold), Accent `#2D6A4F` (forest green)
+- Created `LandfinderLogo.tsx` component (text-based, no image dependency)
+- Updated all screens: SplashScreen, LoginScreen, SignupScreen, HomeScreen, ProfileScreen, SubscriptionScreen, SavedScreen
+- Updated all shared services: OTPService, EnhancedOTPService, BetaUserService, AuthService mock emails
+- Updated admin portal: AdminLogin, App.tsx header
+- Deleted legacy `src/` directory (110+ pre-refactor files)
+- Deleted `admin-web/shared/` duplicate directory
+- Fixed `.gitignore` — was missing `.env` exclusions, only had `.env*.local`
+- Ran `git rm --cached app/.env admin-web/.env` to untrack already-committed env files
+- GitHub repos renamed: `Verifyhome-fronend` → `Landfinder-frontend`, `Verifyhome-backend` → `Landfinder-backend`
+- Remote URLs updated with PAT embedded
+
+### Commits
+- `a68053c` — rebrand complete
+- `cbeeb58` — gitignore security fix
+
+### Repos
+| Repo | URL |
+|---|---|
+| Frontend | https://github.com/Mini-Devin-Plus/Landfinder-frontend.git |
+| Backend | https://github.com/Mini-Devin-Plus/Landfinder-backend.git |
+
+---
+
+## Session 13 — Windows Credential Manager + Phase 0 Complete
+
+### What Was Done
+
+**Credential Manager Fix**
+- Stripped embedded PAT from remote URL
+- Stored PAT in Windows Credential Manager via `git credential approve`
+- Git config set to `credential.helper = manager`
+- Remote URL is now clean: `https://github.com/Mini-Devin-Plus/Landfinder-frontend.git`
+- Test push confirmed working
+
+**Phase 0.1 — Metro / Android Fix**
+- App was failing to load on Android due to `@shared` alias not resolving
+- Root cause: 8 files still using relative `../../shared/` imports instead of `@shared/`
+- Fixed all files:
+  - `components/mvp/BetaUserNotice.tsx`
+  - `components/call/EnhancedCallControls.tsx`
+  - `screens/call/CallListScreen.tsx`
+  - `screens/call/CallRoomScreen.tsx`
+  - `screens/call/ScheduleCallScreen.tsx`
+  - `screens/chat/ChatListScreen.tsx`
+  - `screens/chat/ChatRoomScreen.tsx`
+  - `screens/chat/CreateGroupChatModal.tsx`
+  - `screens/AgentProfileScreen.tsx`
+  - `screens/BuyPropertyInfoScreen.tsx`
+  - `screens/CreatePropertyScreen.tsx`
+  - `screens/DealSelectionScreen.tsx`
+  - `screens/PropertyDetailsScreen.tsx`
+  - `screens/RentNowInfoScreen.tsx`
+- Windows Firewall port 8081 opened (was blocking phone→PC connection)
+- App confirmed loading on physical Android device
+
+**Phase 0.2 — Beta Gate Fix**
+- Added `__DEV__` bypass in `AppNavigator.tsx` — beta check skipped in development
+- Added tester phone `08060658537` to `BetaUserService` seed list
+- Added tester to `AuthService` mock users so login works without signup
+
+**Phase 0.3 — Broken Imports & Dead Code**
+- Fixed `CreatePropertyScreen` using `currentUser` instead of `user` from UserContext
+- Fixed all `../shared` relative imports across the codebase
+
+**Phase 0.4 — Seed Mock Data**
+- Added 6 realistic Nigerian property listings to `MockServices.ts`:
+  - 3 Bedroom Flat — Lekki Phase 1, Lagos (₦3.5M/yr rent)
+  - 4 Bedroom Duplex — Maitama, Abuja (₦85M sale)
+  - Self Contain — Yaba, Lagos (₦450K/yr rent)
+  - 2 Bedroom Apartment — GRA Phase 2, Port Harcourt (₦1.8M/yr rent)
+  - Land — Ibeju-Lekki, Lagos (₦12M sale)
+  - 5 Bedroom Mansion — Banana Island, Lagos (₦450M sale)
+- Added 3 mock agents: Emeka Okafor (Gold), Amina Bello (Silver), Chidi Nwosu (Bronze)
+- Fixed `SubscriptionService.isSubscriptionActive()` — returns `true` so listing is never blocked
+- Fixed `PaymentService.getListingFeeAmount()` — returns 5000
+- Fixed `PropertyService.createListingFeePayment()` stub
+- Fixed `ReviewService.getReviewsByAgent()` stub
+- Fixed `ChatService.fetchUserChats()`, `fetchMessages()`, `createGroupChat()` stubs
+- Fixed `CallService` — added all missing methods
+- Fixed `CallRealtimeService` — added `subscribeToUserCalls`, `subscribeToCallSession`, `unsubscribe`
+- Fixed `ChatRealtimeService` — added `subscribeToUserChats`, `subscribeToChatRoom`, `unsubscribe`
+- Fixed `CallEnhancementService` — added `getFeatureFlags`, `enablePresentationMode`, `requestRecordingMetadata`
+- Fixed `PropertyDetailsScreen` — now passes `propertyId` instead of full property object (fixes non-serializable Date warning)
+- HomeScreen confirmed showing 6 property listings
+- Property details screen confirmed working
+- Chat screen confirmed loading
+
+### Phase 0 Status: ✅ COMPLETE
+
+---
+
+## Session 14 — Phase 1: Supabase + Fastify Backend
+
+### What Was Done
+
+**Supabase Setup**
+- Created Supabase organisation: `landfinder`
+- Created Supabase project: `landfinder` (region: Europe)
+- Project URL: `https://pdyynsainuyvbreeqluk.supabase.co`
+- Ran new database schema in Supabase SQL Editor — 6 tables created:
+  - `users`, `otp_sessions`, `user_sessions`, `properties`, `reviews`, `deals`
+- Old schema.sql replaced with updated Landfinder schema (correct roles, OTP sessions, user sessions)
+
+**Fastify Backend Scaffolded**
+- Created full directory structure in `C:\VerifyHomeBackend\src\`
+- `src/index.ts` — Fastify server with CORS, helmet, rate limiting
+- `src/db/client.ts` — Prisma singleton client
+- `src/middleware/auth.ts` — JWT session validation middleware
+- `src/routes/auth.ts` — POST /auth/send-otp, POST /auth/verify-otp, POST /auth/logout
+- `src/routes/properties.ts` — GET /properties, GET /properties/:id, POST /properties
+- `src/routes/users.ts` — GET /users/me, PATCH /users/me
+- `package.json` created with Fastify, Prisma, dotenv, helmet, cors, rate-limit
+- `tsconfig.json` created
+- `.env` created with Supabase keys (gitignored)
+- `README.md` updated to Landfinder branding
+
+**Prisma Setup**
+- Ran `prisma init`
+- Connected via Session Pooler URL (port 5432, IPv4 compatible)
+- Ran `prisma db pull` — pulled 6 models from Supabase successfully
+- Ran `prisma generate` — Prisma client generated (v5.22.0)
+- All route files updated to use correct snake_case Prisma model names
+
+**Backend VerifyHome Cleanup**
+- Fixed `services/BetaUserService.ts` — `admin@verifyhome.com` → `admin@landfinder.com`
+- Fixed `services/EnhancedOTPService.ts` — `verifyhome_salt` → `landfinder_salt`
+- Fixed `services/OTPService.ts` — senderId `VerifyHome` → `Landfinder`
+- Fixed `README.md` — full Landfinder rebrand
+
+### Keys (stored in .env only — never committed)
+- SUPABASE_URL: `https://pdyynsainuyvbreeqluk.supabase.co`
+- DATABASE_URL: session pooler at `aws-1-eu-west-1.pooler.supabase.com:5432`
+
+### Next Step
+- ✅ Fastify server confirmed running on port 3001
+- ✅ GET /health returns `{"status":"ok","service":"landfinder-api"}`
+- Next: Test POST /auth/send-otp endpoint
+- Then wire frontend to real backend (Phase 1.4)
+
+---
+
 ## Current State of the Project
 
 ### What Works
 - Full project structure in place (`app/`, `admin-web/`, `shared/`)
-- All screens built and navigable (Login, Signup, Home, Property Details, Deals, Calls, Chat, Profile, Saved, Subscription)
-- All admin screens built (Dashboard, User Management, Beta Management, Feature Control, Observability)
-- All 42 shared services written (mocked, no live backend)
-- PostgreSQL schema designed and ready
-- Metro and Babel configured for `@shared` alias resolution
-- Platform-safe storage abstraction in place
+- App loads on physical Android device with no red screen
+- Login with OTP works (mock OTP shown in terminal logs)
+- Signup works — new users reach HomeScreen
+- Beta gate bypassed in `__DEV__` mode
+- 6 Nigerian property listings visible on HomeScreen
+- Property details screen works
+- Chat screen loads
+- All screens navigable
+- All admin screens built
+- Windows Credential Manager holds PAT — clean remote URL
 - Both repos pushed to GitHub
+- Supabase project live with 6 tables created
+- Fastify backend scaffolded with auth, properties, users routes
+- Prisma client generated and connected to Supabase
+- Fastify server confirmed running on port 3001
+- GET /health returns 200 ✅
 
 ### What Does NOT Work Yet
-- Metro bundler `@shared` alias resolution requires `npx expo start --clear` — has not been fully validated end-to-end on Android
-- No real backend — all data is in-memory mock data that resets on app reload
-- No real OTP — OTP codes are simulated, not sent via SMS
+- Fastify server not yet started/confirmed running (needs manual start)
+- Frontend still using mock data — not connected to real backend
+- No real OTP SMS — Termii API key not yet added
 - No real payments — Paystack not integrated
-- No real video/audio calls — Daily.co scaffolded but not wired up
-- No real database connection — Prisma/Supabase not set up
-- `admin-web/shared/` is a duplicate of `shared/` — should be removed and replaced with the `@shared` alias
+- No real video/audio calls — Daily.co not wired up
 
 ### Known Issues
 | Issue | Severity | Status |
 |---|---|---|
-| Metro cannot resolve `@shared` on Android cold start | High | In progress — needs `--clear` cache validation |
-| `admin-web/shared/` is a duplicate directory | Medium | Not yet cleaned up |
-| `src/` directory is legacy pre-refactor code | Low | Kept for reference, not used |
-| `package.json.D-6oj7IuMDLoAlzNtZjCC1B5P3lKFfQFyiV-BaFvG3M` file in root | Low | Corrupted/temp file, safe to delete |
-| Admin portal uses CRA + CRACO (deprecated toolchain) | Medium | Recommended to migrate to Next.js |
+| Fastify server not yet confirmed running | High | Run `npx ts-node-dev --transpile-only src/index.ts` in `C:\VerifyHomeBackend` |
+| App icon PNG still shows old branding | Low | Needs designer to create new PNG |
+| Mock observability warnings on startup | Info | Expected — no real data yet |
+| No chat button on PropertyDetailsScreen | Medium | Will be added in Phase 3 |
 
 ---
 
-## Next Steps (Priority Order)
+## Commands Reference
 
-### Immediate (Fix Before Any New Features)
-1. Validate `npx expo start --clear` loads Login screen on Android with no red screen
-2. Clean up `admin-web/shared/` duplicate directory
-3. Delete the corrupted `package.json.*` file from root
+```bash
+# Start Expo app
+cd C:\VerifyHomeApp\app
+npx expo start --clear
 
-### Short Term (Backend Foundation)
-4. Set up Supabase project and connect to PostgreSQL schema
-5. Scaffold Fastify API server in `C:\VerifyHomeBackend`
-6. Wire up Prisma ORM to Supabase
-7. Replace mock AuthService with real OTP via Termii
-8. Replace mock PropertyService with real Supabase queries
+# Start Fastify backend
+cd C:\VerifyHomeBackend
+npx ts-node-dev --transpile-only src/index.ts
 
-### Medium Term (Core Features Live)
-9. Wire up Paystack for escrow payments
-10. Connect Daily.co for audio/video calls
-11. Replace all remaining MockServices with real API calls
-12. Set up Expo EAS for Android build
+# Start admin portal
+cd C:\VerifyHomeApp\admin-web
+npm start
 
-### Long Term (Production)
-13. Migrate admin portal from CRA to Next.js
-14. App Store + Play Store submission
-15. Open beta registration (remove invite-only gate)
+# Push frontend changes
+cd C:\VerifyHomeApp
+git add .
+git commit -m "your message"
+git push origin main
 
----
+# Push backend changes
+cd C:\VerifyHomeBackend
+git add .
+git commit -m "your message"
+git push origin main
+
+# Regenerate Prisma client after schema changes
+cd C:\VerifyHomeBackend
+npx prisma db pull
+npx prisma generate
+```
 
 ## Important File Locations
 

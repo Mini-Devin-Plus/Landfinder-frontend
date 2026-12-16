@@ -65,6 +65,17 @@ const mockUsers: User[] = [
     phoneVerified: true,
     createdAt: new Date('2024-01-20'),
     updatedAt: new Date('2024-01-20')
+  },
+  {
+    id: 'dev_tester_001',
+    name: 'Freeson Eze',
+    email: 'efreeson@gmail.com',
+    phone: '08060658537',
+    role: 'Seller',
+    verificationStatus: 'Verified',
+    phoneVerified: true,
+    createdAt: new Date(),
+    updatedAt: new Date()
   }
 ];
 

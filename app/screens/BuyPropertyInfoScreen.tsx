@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { Property, BuyOffer } from '../types/database';
-import { BuyPropertyService } from '../shared/services/MockServices';
+import { BuyPropertyService } from '@shared/services/MockServices';
 import { useUser } from '../context/UserContext';
 import { colors, borderRadius, spacing } from '../theme/colors';
 

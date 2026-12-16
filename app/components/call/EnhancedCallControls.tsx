@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
-import { CallEnhancementService } from '../../shared/services/MockServices';
+import { CallEnhancementService } from '@shared/services/MockServices';
 // Mock RTCService
 const RTCService = {
   enableScreenShare: () => Promise.resolve({ success: true }),
@@ -8,7 +8,7 @@ const RTCService = {
   startRecording: () => Promise.resolve({ success: true }),
   stopRecording: () => Promise.resolve({ success: true })
 };
-import { FeatureFlagService } from '../../shared/services/FeatureFlagService';
+import { FeatureFlagService } from '@shared/services/FeatureFlagService';
 
 interface EnhancedCallControlsProps {
   callSessionId: string;

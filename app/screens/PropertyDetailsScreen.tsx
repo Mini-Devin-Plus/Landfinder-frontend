@@ -1,20 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
-import { PropertyService, AgentService, ReviewService } from '../shared/services/MockServices';
-import { Property, Agent, Review } from '../shared/types/database';
+import { PropertyService, AgentService, ReviewService } from '@shared/services/MockServices';
+import { Property, Agent, Review } from '@shared/types/database';
 import { colors, borderRadius, spacing } from '../theme/colors';
 
 interface Props {
   route: {
     params: {
-      property: Property;
+      propertyId: string;
     };
   };
   navigation: any;
 }
 
 export default function PropertyDetailsScreen({ route, navigation }: Props) {
-  const { property: routeProperty } = route.params;
+  const { propertyId } = route.params;
   const [property, setProperty] = useState<Property | null>(null);
   const [agent, setAgent] = useState<Agent | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -26,7 +26,7 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
 
   const loadPropertyDetails = async () => {
     try {
-      const propertyData = await PropertyService.getPropertyById(routeProperty.id);
+      const propertyData = await PropertyService.getPropertyById(propertyId);
       if (propertyData) {
         setProperty(propertyData);
         
@@ -164,13 +164,13 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
       <View style={styles.actionSection}>
         <TouchableOpacity 
           style={styles.rentButton}
-          onPress={() => navigation.navigate('RentNowInfo', { property })}
+          onPress={() => navigation.navigate('RentNowInfo', { propertyId: property.id })}
         >
           <Text style={styles.rentButtonText}>Rent Now</Text>
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.buyButton}
-          onPress={() => navigation.navigate('BuyPropertyInfo', { property })}
+          onPress={() => navigation.navigate('BuyPropertyInfo', { propertyId: property.id })}
         >
           <Text style={styles.buyButtonText}>Buy Property</Text>
         </TouchableOpacity>

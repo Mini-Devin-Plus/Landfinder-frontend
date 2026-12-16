@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal } from 'react-native';
 import { useUser } from '../context/UserContext';
-import { EscrowService, CommissionService } from '../shared/services/MockServices';
+import { EscrowService, CommissionService } from '@shared/services/MockServices';
 import { colors, spacing, borderRadius } from '../theme/colors';
 
 type Props = {

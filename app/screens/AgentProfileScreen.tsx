@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import PropertyCard from '../components/PropertyCard';
-import { AgentService, PropertyService, ReviewService } from '../shared/services/MockServices';
-import { Agent, Property, Review } from '../shared/types/database';
+import { AgentService, PropertyService, ReviewService } from '@shared/services/MockServices';
+import { Agent, Property, Review } from '@shared/types/database';
 import { colors, borderRadius, spacing } from '../theme/colors';
 
 interface Props {

@@ -9,11 +9,11 @@ import {
   AppState
 } from 'react-native';
 import { CallSessionWithParticipants, CallParticipant } from '../../types/call';
-import { CallService, CallRealtimeService } from '../../shared/services/MockServices';
+import { CallService, CallRealtimeService } from '@shared/services/MockServices';
 import { useUser } from '../../context/UserContext';
 import { DailyVideoView } from '../../components/call/DailyVideoView';
 import { EnhancedCallControls } from '../../components/call/EnhancedCallControls';
-import { FeatureFlagService } from '../../shared/services/FeatureFlagService';
+import { FeatureFlagService } from '@shared/services/FeatureFlagService';
 import { MVPComplianceNotice } from '../../components/mvp/MVPComplianceNotice';
 
 interface CallRoomScreenProps {
