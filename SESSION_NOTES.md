@@ -635,3 +635,61 @@ git push origin main
 ---
 
 *Update this file at the end of every session. Record what was built, what broke, what was decided, and what comes next.*
+
+---
+
+## Session 15 — Cloud Deployment + Termii OTP Integration
+
+### What Was Done
+
+**Fly.io Backend Deployment**
+- Deployed `landfinder-api` to Fly.io at `https://landfinder-api.fly.dev`
+- Fixed TypeScript build errors (legacy `services/` folder excluded via `tsconfig.json` `include: ["src/**/*"]`)
+- Fixed OpenSSL missing on Alpine (`apk add openssl` in Dockerfile)
+- Fixed Prisma binary target (`linux-musl` added to `schema.prisma`)
+- Set always-on config: `auto_stop_machines = false`, `min_machines_running = 1`
+- Added DB warmup on server start: `prisma.$queryRaw\`SELECT 1\``
+- Machine: `849245c22246d8`, region: `lhr`, health check passing ✅
+
+**Frontend API URL Fix**
+- `.env` updated: `EXPO_PUBLIC_API_URL=https://landfinder-api.fly.dev`
+- Added 30s AbortController timeout and request logging to `app/services/api.ts`
+
+**End-to-End Auth Confirmed**
+- OTP send confirmed working — `📱 [DEV OTP] Phone: 08060658537 | Code: 766762` in Fly logs
+- Frontend successfully calling `POST https://landfinder-api.fly.dev/auth/send-otp`
+
+**Termii OTP Integration**
+- Switched from hash-based OTP to Termii token API (`/api/sms/otp/send` + `/api/sms/otp/verify`)
+- Termii generates and delivers OTP — we store `pinId` only (no plaintext OTP in DB)
+- Dev mode: OTP still logs to Fly console when `TERMII_API_KEY` not set
+- Rate limiting added to `/auth/send-otp`: max 3 requests per phone per 15 minutes
+- Max verify attempts reduced from 5 → 3
+- Termii secrets set on Fly.io: `TERMII_API_KEY`, `TERMII_SENDER_ID=LandFinder`, `TERMII_BASE_URL`
+
+**Termii Sender ID**
+- Existing Termii account (Tradilink Africa Solution Limited) shared with TradiChatter
+- TradiChatter Sender ID (`TradiChat`) must NOT be touched
+- New `LandFinder` Sender ID requested — pending approval
+- Sender ID application submitted with LandFinder CAC certificate
+- Website URL field blocked application progress — domain not yet registered
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Frontend | `38bd040` | Frontend with Fly.io API URL and timeout |
+| Backend | `5a663b7` | Backend deployed to Fly.io with DB warmup |
+| Backend | `46717b3` | feat: Termii OTP integration with rate limiting |
+
+### ⏳ Pending Items (MUST NOT FORGET)
+
+| Item | Details | Blocked By |
+|---|---|---|
+| **LandFinder Sender ID approval** | Submitted on Termii dashboard under Tradilink Africa account. Sender ID: `LandFinder`, Type: Transactional OTP. Once approved, real SMS will work automatically — no code change needed. | Termii review team (24–48hrs after website submitted) |
+| **Domain registration** | Need a domain for LandFinder (e.g. `landfinder.ng`). Required for Termii Sender ID application — website must show a Nigerian address. Once domain is live, add address to footer and submit URL to complete Sender ID application. | User action — apply for domain |
+| **Complete Termii Sender ID application** | Application is saved as draft or incomplete — website URL field was not filled. Once domain is live, go back to Termii dashboard → Sender IDs → complete the application with the website URL. | Domain registration |
+| **Low balance alert on Termii** | Set up email/webhook alert when Termii wallet drops below 20%. Both TradiChatter and Landfinder draw from the same wallet. Go to Termii Dashboard → Settings → configure alert. | User action |
+
+### Fly CLI Note
+- Must use `C:\Users\user\.fly\bin\fly.exe` with `set FLY_NO_UPDATE_CHECK=1` prefix
+- Auto-update previously corrupted flyctl — never run without `FLY_NO_UPDATE_CHECK=1`
