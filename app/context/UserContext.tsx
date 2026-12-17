@@ -106,6 +106,7 @@ function mapUser(data: any): User {
     role: data.role,
     phoneVerified: true,
     verificationStatus: data.verificationStatus || 'Pending',
+    verificationTier: data.verificationTier || 'None',
     createdAt: new Date(),
     updatedAt: new Date()
   };

@@ -8,25 +8,23 @@ import BuyPropertyInfoScreen from '../screens/BuyPropertyInfoScreen';
 import CreatePropertyScreen from '../screens/CreatePropertyScreen';
 import SubscriptionScreen from '../screens/SubscriptionScreen';
 import DealSelectionScreen from '../screens/DealSelectionScreen';
+import KYCConsentScreen from '../screens/KYCConsentScreen';
+import KYCVerificationScreen from '../screens/KYCVerificationScreen';
+import KYCStatusScreen from '../screens/KYCStatusScreen';
 import { Property } from '../utils/mockData';
 
 export type HomeStackParamList = {
   HomeMain: undefined;
-  PropertyDetails: {
-    property: Property;
-  };
-  AgentProfile: {
-    agentName?: string;
-    trustLevel?: string;
-  };
+  PropertyDetails: { property: Property; };
+  AgentProfile: { agentName?: string; trustLevel?: string; };
   RentNowInfo: undefined;
   BuyPropertyInfo: undefined;
   CreateProperty: undefined;
   Subscription: undefined;
-  DealSelection: {
-    property: Property;
-    sellerId: string;
-  };
+  DealSelection: { property: Property; sellerId: string; };
+  KYCConsent: undefined;
+  KYCVerification: undefined;
+  KYCStatus: undefined;
 };
 
 const Stack = createStackNavigator<HomeStackParamList>();
@@ -136,6 +134,15 @@ export default function HomeStack() {
             fontWeight: '600',
           },
         }}
+      />
+      <Stack.Screen name="KYCConsent" component={KYCConsentScreen}
+        options={{ title: 'Identity Verification', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
+      />
+      <Stack.Screen name="KYCVerification" component={KYCVerificationScreen}
+        options={{ title: 'Verify Identity', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
+      />
+      <Stack.Screen name="KYCStatus" component={KYCStatusScreen}
+        options={{ title: 'Verification Status', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
       />
     </Stack.Navigator>
   );
