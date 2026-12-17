@@ -1,9 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { api } from '../services/api';
 import { useUser } from '../context/UserContext';
-import { PropertyService, SubscriptionService, PaymentService } from '@shared/services/MockServices';
 import { RoleCapabilities } from '../utils/RoleCapabilities';
 import { colors, spacing, borderRadius } from '../theme/colors';
+import { Platform } from 'react-native';
+import { NativeStorage } from '../services/storage.native';
+import { WebStorage } from '../services/storage.web';
+
+const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
 type Props = {
   navigation: any;
@@ -30,23 +35,7 @@ export default function CreatePropertyScreen({ navigation }: Props) {
   }, []);
 
   const checkSubscriptionStatus = async () => {
-    if (!currentUser) {
-      setCheckingSubscription(false);
-      return;
-    }
-
-    if (RoleCapabilities.requiresActiveSubscription(currentUser.role)) {
-      try {
-        const isActive = await SubscriptionService.isSubscriptionActive(currentUser.id);
-        setHasActiveSubscription(isActive);
-      } catch (error) {
-        console.error('Error checking subscription:', error);
-        setHasActiveSubscription(false);
-      }
-    } else {
-      setHasActiveSubscription(true); // Tenant/Buyer don't need subscription
-    }
-    
+    setHasActiveSubscription(true);
     setCheckingSubscription(false);
   };
 
@@ -55,68 +44,28 @@ export default function CreatePropertyScreen({ navigation }: Props) {
       Alert.alert('Error', 'Please log in to create a property listing');
       return;
     }
-
-    // Validate required fields
     if (!formData.title || !formData.price || !formData.location) {
       Alert.alert('Error', 'Please fill in all required fields');
       return;
     }
-
     setLoading(true);
     try {
-      const propertyData = {
+      const token = await storage.getItem('sessionToken') || undefined;
+      await api.post('/properties', {
         title: formData.title,
-        price: parseFloat(formData.price),
+        price: formData.price,
         type: formData.type,
         location: formData.location,
         size: formData.size || '0 sqm',
-        bedrooms: parseInt(formData.bedrooms) || 0,
-        bathrooms: parseInt(formData.bathrooms) || 0,
+        bedrooms: formData.bedrooms || '0',
+        bathrooms: formData.bathrooms || '0',
         description: formData.description,
-        agentId: currentUser.id,
-        verifiedStatus: 'Pending' as const,
-        images: []
-      };
-
-      await PropertyService.createProperty(propertyData, currentUser.role, currentUser.id);
-      
-      Alert.alert(
-        'Success', 
-        'Property listing created successfully!',
+      }, token);
+      Alert.alert('Success', 'Property listing submitted for review!',
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to create property';
-      
-      // Check if error is about listing fee
-      if (errorMessage.includes('listing fee')) {
-        Alert.alert(
-          'Payment Required',
-          `You are about to pay ₦${PaymentService.getListingFeeAmount()} for listing this property.`,
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { 
-              text: 'Pay Now', 
-              onPress: async () => {
-                try {
-                  const propertyId = `prop_${Date.now()}`;
-                  await PropertyService.createListingFeePayment(currentUser.id, propertyId);
-                  
-                  Alert.alert(
-                    'Mock Payment Completed',
-                    'Listing fee paid successfully. You can now create your property listing.',
-                    [{ text: 'OK', onPress: () => handleSubmit() }]
-                  );
-                } catch (paymentError) {
-                  Alert.alert('Payment Intent Failed', 'Unable to process payment intent. Please try again.');
-                }
-              }
-            }
-          ]
-        );
-      } else {
-        Alert.alert('Error', errorMessage);
-      }
+      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to create property');
     } finally {
       setLoading(false);
     }

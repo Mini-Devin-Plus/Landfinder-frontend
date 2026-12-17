@@ -3,17 +3,17 @@ import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert 
 import { useNavigation } from '@react-navigation/native';
 import PropertyCard from '../components/PropertyCard';
 import LandfinderLogo from '../components/LandfinderLogo';
-import { PropertyService, AgentService } from '@shared/services/MockServices';
+import { api } from '../services/api';
+import { useUser } from '../context/UserContext';
 import { RoleCapabilities } from '../utils/RoleCapabilities';
 import { useUser } from '../context/UserContext';
-import { Property, Agent } from '@shared/types/database';
+import { useUser } from '../context/UserContext';
 import { colors, spacing, borderRadius } from '../theme/colors';
 
 export default function HomeScreen() {
   const navigation = useNavigation<any>();
   const { user: currentUser } = useUser();
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [agents, setAgents] = useState<Agent[]>([]);
+  const [properties, setProperties] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -22,23 +22,16 @@ export default function HomeScreen() {
 
   const loadData = async () => {
     try {
-      const [propertiesData, agentsData] = await Promise.all([
-        PropertyService.getProperties(),
-        AgentService.getAgents()
-      ]);
-      setProperties(propertiesData);
-      setAgents(agentsData);
+      const data = await api.get<any[]>('/properties');
+      setProperties(data);
     } catch (error) {
-      console.error('Error loading data:', error);
+      console.error('Error loading properties:', error);
     } finally {
       setLoading(false);
     }
   };
 
-  const getAgentTrustLevel = (agentId: string): string => {
-    const agent = agents.find(a => a.id === agentId);
-    return agent?.trustLevel || 'Bronze';
-  };
+  const getAgentTrustLevel = (_agentId: string): string => 'Bronze';
 
   const handlePropertyPress = (property: Property) => {
     navigation.navigate('PropertyDetails', { propertyId: property.id });
@@ -128,10 +121,10 @@ export default function HomeScreen() {
               id: property.id,
               title: property.title,
               location: property.location,
-              price: `₦${property.price.toLocaleString()}/${property.type === 'rent' ? 'year' : 'total'}`,
-              image: property.images[0] || 'https://via.placeholder.com/300x200',
-              verified: property.verifiedStatus === 'Verified',
-              agentTrustLevel: getAgentTrustLevel(property.agentId)
+              price: `₦${Number(property.price).toLocaleString()}/${property.type === 'rent' ? 'year' : 'total'}`,
+              image: (property.images && property.images[0]) || 'https://via.placeholder.com/300x200',
+              verified: property.verified_status === 'Verified',
+              agentTrustLevel: getAgentTrustLevel(property.agent_id)
             };
             return (
               <PropertyCard

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
-import { PropertyService, AgentService, ReviewService } from '@shared/services/MockServices';
-import { Property, Agent, Review } from '@shared/types/database';
+import { api } from '../services/api';
+import { useUser } from '../context/UserContext';
 import { colors, borderRadius, spacing } from '../theme/colors';
 
 interface Props {
@@ -15,9 +15,9 @@ interface Props {
 
 export default function PropertyDetailsScreen({ route, navigation }: Props) {
   const { propertyId } = route.params;
-  const [property, setProperty] = useState<Property | null>(null);
-  const [agent, setAgent] = useState<Agent | null>(null);
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const [property, setProperty] = useState<any | null>(null);
+  const [agent, setAgent] = useState<any | null>(null);
+  const [reviews, setReviews] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -26,18 +26,9 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
 
   const loadPropertyDetails = async () => {
     try {
-      const propertyData = await PropertyService.getPropertyById(propertyId);
-      if (propertyData) {
-        setProperty(propertyData);
-        
-        const [agentData, reviewsData] = await Promise.all([
-          AgentService.getAgentById(propertyData.agentId),
-          ReviewService.getReviewsByAgent(propertyData.agentId)
-        ]);
-        
-        setAgent(agentData);
-        setReviews(reviewsData);
-      }
+      const data = await api.get<any>(`/properties/${propertyId}`);
+      setProperty(data);
+      if (data.users) setAgent(data.users);
     } catch (error) {
       console.error('Error loading property details:', error);
     } finally {
@@ -54,7 +45,7 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
     }
   };
 
-  if (loading || !property || !agent) {
+  if (loading || !property) {
     return (
       <View style={styles.loadingContainer}>
         <Text style={styles.loadingText}>Loading property details...</Text>
@@ -66,14 +57,14 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Image Carousel Placeholder */}
       <View style={styles.imageCarousel}>
-        <Image source={{ uri: property.images[0] || 'https://via.placeholder.com/300x200' }} style={styles.mainImage} />
-        {property.verifiedStatus === 'Verified' && (
+        <Image source={{ uri: (property.images && property.images[0]) || 'https://via.placeholder.com/300x200' }} style={styles.mainImage} />
+        {property.verified_status === 'Verified' && (
           <View style={styles.verifiedBadge}>
             <Text style={styles.verifiedText}>✓ Verified Property</Text>
           </View>
         )}
         <View style={styles.imageIndicator}>
-          <Text style={styles.imageCount}>1 / {property.images.length}</Text>
+          <Text style={styles.imageCount}>1 / {(property.images || []).length}</Text>
         </View>
       </View>
 
@@ -94,15 +85,15 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
           </View>
           <View style={styles.infoItem}>
             <Text style={styles.infoLabel}>Bedrooms</Text>
-            <Text style={styles.infoValue}>{property.bedrooms}</Text>
+            <Text style={styles.infoValue}>{property.bedrooms ?? '—'}</Text>
           </View>
           <View style={styles.infoItem}>
             <Text style={styles.infoLabel}>Bathrooms</Text>
-            <Text style={styles.infoValue}>{property.bathrooms}</Text>
+            <Text style={styles.infoValue}>{property.bathrooms ?? '—'}</Text>
           </View>
           <View style={styles.infoItem}>
             <Text style={styles.infoLabel}>Size</Text>
-            <Text style={styles.infoValue}>{property.size}</Text>
+            <Text style={styles.infoValue}>{property.size ?? '—'}</Text>
           </View>
         </View>
         <View style={styles.addressSection}>
@@ -116,28 +107,23 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
         <Text style={styles.sectionTitle}>Listed by Agent</Text>
         <TouchableOpacity 
           style={styles.agentCard}
-          onPress={() => navigation.navigate('AgentProfile', { 
+          onPress={() => agent && navigation.navigate('AgentProfile', { 
             agentId: agent.id,
             agentName: agent.name, 
-            trustLevel: agent.trustLevel 
+            trustLevel: 'Bronze'
           })}
         >
           <View style={styles.agentInfo}>
             <View style={styles.agentAvatar}>
-              <Text style={styles.agentInitial}>{agent.name.charAt(0)}</Text>
+              <Text style={styles.agentInitial}>{agent ? agent.name.charAt(0) : '?'}</Text>
             </View>
             <View style={styles.agentDetails}>
-              <Text style={styles.agentName}>{agent.name}</Text>
-              <Text style={styles.agentCompany}>{agent.officeAddress}</Text>
+              <Text style={styles.agentName}>{agent ? agent.name : 'Agent'}</Text>
+              <Text style={styles.agentCompany}>{agent ? agent.role : ''}</Text>
               <View style={styles.agentBadges}>
-                <View style={[styles.trustBadge, { backgroundColor: getTrustBadgeColor(agent.trustLevel) }]}>
-                  <Text style={styles.trustText}>{agent.trustLevel} Agent</Text>
+                <View style={[styles.trustBadge, { backgroundColor: getTrustBadgeColor('Bronze') }]}>
+                  <Text style={styles.trustText}>Bronze Agent</Text>
                 </View>
-                {agent.verificationStatus === 'Verified' && (
-                  <View style={styles.verifiedAgentBadge}>
-                    <Text style={styles.verifiedAgentText}>✓ Verified</Text>
-                  </View>
-                )}
               </View>
             </View>
           </View>
