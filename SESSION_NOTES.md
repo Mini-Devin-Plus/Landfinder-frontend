@@ -693,3 +693,128 @@ git push origin main
 ### Fly CLI Note
 - Must use `C:\Users\user\.fly\bin\fly.exe` with `set FLY_NO_UPDATE_CHECK=1` prefix
 - Auto-update previously corrupted flyctl — never run without `FLY_NO_UPDATE_CHECK=1`
+
+---
+
+## Session 16 — Landfinder Web + Phase 2.1 + Phase 2.2 KYC (In Progress)
+
+### What Was Done
+
+**landfinder-web Landing Site**
+- Built full Astro + Tailwind CSS landing site at `C:\VerifyHomeApp\landfinder-web\`
+- 12 pages: `/`, `/how-it-works`, `/for-agents`, `/terms-of-service`, `/blog`, `/pricing`, `/privacy-policy`, `/contact`, `/about`, `/faq`, `/features`, `/download`
+- Deployed to Cloudflare Pages at `https://landfinder-web.pages.dev`
+- Fixed Workers vs Pages deployment issue — `wrangler.toml` uses `[assets] directory = "./dist"`
+- Hero section has rotating property card carousel (5 cards, auto-slides every 3.5s)
+- Real logo (`Landfinder logo BG.png`) uploaded to `C:\VerifyHomeApp\assets`
+- Logo placed at `landfinder-web/public/logo.png` — used in Navbar and Footer
+
+**Phase 2.1 — Property Listings (Real API)**
+- Connected `HomeScreen`, `PropertyDetailsScreen`, `CreatePropertyScreen` to real backend API
+- Replaced all `MockServices` calls with `api.get` / `api.post`
+- `HomeScreen` — `api.get('/properties')`, maps snake_case fields
+- `PropertyDetailsScreen` — `api.get('/properties/:id')`, agent from `data.users`
+- `CreatePropertyScreen` — `api.post('/properties', ...)`, token from AsyncStorage
+- Commit: `2568947` on Landfinder-frontend
+
+**Phase 2.2 — Agent KYC Verification (CoreID / QoreID)**
+
+*SLA Review*
+- Reviewed VerifyMe Nigeria SLA signed with Tradilink Africa Solution Limited
+- Key compliance items identified:
+  - SLA 5.1(e): Must obtain and log agent consent before sharing data with VerifyMe
+  - SLA 11.4: Must NOT store raw identity data (NIN, BVN, face data) — store outcomes only
+  - SLA 8.6: 60-day window to raise report errors
+  - SLA 4.3: Must monitor VerifyMe e-wallet balance — service suspends if wallet empty
+
+*CoreID Dashboard Setup*
+- Collection ID: `31977`
+- Active subscriptions: NIN (with NIN), NIN Premium, NIN Liveness Check, NIN Face Match, Liveness Check, CAC (Basic/v2/Premium), Property Verification
+- Live Client ID: `G92EKWW53AZNLI8QQ7BZ`
+- Live Secret Key: `1ead1ef91e9d478882a4269f8728b374`
+- Base URL: `https://api.qoreid.com` (same for test and live)
+- Webhook configured: `https://landfinder-api.fly.dev/kyc/webhook`
+- Webhook Secret: `e29055f2bfed4865ebc120091a6bd618`
+- Network Downtime Handling: ON
+- Support Email: `tradichatter@gmail.com`
+
+*KYC Architecture Decisions*
+- Two-tier KYC: Bronze (NIN + Face Match + Liveness) → Silver (BVN, deferred — Korapay pending)
+- Gold tier: automatic after 10+ completed deals + 4.5★ average rating
+- Verification controls ACCESS, Subscription controls VOLUME — they stack
+- Use BOTH NIN Face Match AND NIN Liveness (anti-fraud: face match confirms identity, liveness confirms physical presence)
+- Physical inspection managed internally by Landfinder (Option B — no third-party field agent API)
+
+*Property Verification Products*
+| Product | Who | Price | CoreID Cost | Margin |
+|---------|-----|-------|-------------|--------|
+| Agent KYC (NIN + Face + Liveness) | Agent | Free (absorbed) | ~₦160 | Cost of trust |
+| Agent Property Verification — Digital | Agent | ₦12,500 | ₦5,000 | ₦7,500 |
+| Agent Property Verification — Full | Agent | ₦100,000 | ₦5,000 | ₦95,000 |
+| Buyer Property Verification — Digital | Any user | ₦25,000 | ₦5,000 | ₦20,000 |
+| Buyer Property Verification — Full | Any user | ₦120,000 | ₦5,000 | ₦115,000 |
+
+*Database Changes (pushed to Supabase)*
+- `users` table: added `verification_tier` (None/Bronze/Silver/Gold), `kyc_consent_at`, `verified_at`
+- `properties` table: added `property_verified_at`, `property_verified_by`, `property_verified_type`, `coreid_property_ref`
+- New `kyc_sessions` table: tracks all KYC and property verification sessions, outcomes only — no raw identity data
+
+*Backend Built and Deployed*
+- `src/services/CoreIDService.ts` — token caching, wallet balance check, NIN face match, NIN liveness, property verification, HMAC webhook signature verification
+- `src/routes/kyc.ts` — 6 endpoints:
+  - `POST /kyc/consent` — logs SLA 5.1(e) consent timestamp
+  - `POST /kyc/initiate-agent` — wallet check → CoreID NIN Face Match + Liveness → returns session
+  - `POST /kyc/property/initiate` — calculates price, creates Paystack intent
+  - `POST /kyc/property/confirm-payment` — verifies Paystack → calls CoreID property verification
+  - `GET /kyc/property/status/:propertyId` — returns all verification sessions for a property
+  - `POST /kyc/webhook` — HMAC verified, updates users/properties on PASSED result
+  - `GET /kyc/webhook` — validation ping handler (returns 200 for CoreID URL validation)
+- `src/routes/users.ts` — updated `/users/me` to return `verificationTier`
+- `src/routes/properties.ts` — returns `verification_tier` on agent, strips `coreid_property_ref`
+- `src/index.ts` — kycRoutes registered, raw body parser added
+- Fly.io secrets set: `COREID_CLIENT_ID`, `COREID_SECRET_KEY`, `COREID_BASE_URL`, `COREID_WEBHOOK_SECRET`
+- Backend commit: `257a8b4` on Landfinder-backend
+
+*Frontend Built*
+- `app/screens/KYCConsentScreen.tsx` — SLA consent text, logs timestamp, I Agree → KYCVerification
+- `app/screens/KYCVerificationScreen.tsx` — NIN input, calls `/kyc/initiate-agent`, polls `/kyc/status` every 3s (max 60s), shows Bronze badge on success
+- `app/screens/KYCStatusScreen.tsx` — tier badge (None/Bronze/Silver/Gold), verified date, retry CTA
+- `app/navigation/HomeStack.tsx` — KYCConsent, KYCVerification, KYCStatus screens wired
+- `app/context/UserContext.tsx` — `verificationTier` added to `mapUser()`
+- Frontend commit: `c25d99c` on Landfinder-frontend
+
+### Current Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Frontend | `c25d99c` | Phase 2.2: KYC screens (Consent, Verification, Status) + navigation wiring |
+| Backend | `257a8b4` | Phase 2.2: CoreID KYC integration — schema, CoreIDService, kyc routes, webhook |
+
+### ⏳ Remaining Steps — Phase 2.2
+
+| Step | Task | Status |
+|------|------|--------|
+| Step 11 | `PropertyVerificationScreen` — digital vs full, agent vs buyer, Paystack payment flow | 🔲 TODO |
+| Step 12 | Update `PropertyDetailsScreen` — verification badges + agent/buyer CTAs | 🔲 TODO |
+| Step 13 | Update `ProfileScreen` — tier badge display | 🔲 TODO |
+| Step 13 | Update `CreatePropertyScreen` — gate unverified agents | 🔲 TODO |
+| Step 15 | `GoldTierService` + hook into deals route on COMPLETED | 🔲 TODO |
+| Step 17 | Admin portal — Inspection Jobs queue + User/Property KYC columns | 🔲 TODO |
+
+### ⏳ Still Pending From Session 15
+
+| Item | Details | Blocked By |
+|---|---|---|
+| **LandFinder Sender ID approval** | Submitted on Termii dashboard. Sender ID: `LandFinder`. Once approved, real SMS works automatically. | Termii review (needs domain) |
+| **Domain registration** | Required for Termii Sender ID application. | User action |
+| **Korapay Tier 2 KYC** | BVN + Liveness → Silver tier. Deferred until Korapay service agreement signed. | Korapay agreement |
+| **Paystack integration** | `PAYSTACK_SECRET_KEY` not yet set on Fly.io — needed for property verification payments. | User action — add Paystack key |
+
+### Key Credentials Reference
+| Service | Key/Value |
+|---------|----------|
+| CoreID Client ID | `G92EKWW53AZNLI8QQ7BZ` |
+| CoreID Base URL | `https://api.qoreid.com` |
+| CoreID Webhook Secret | `e29055f2bfed4865ebc120091a6bd618` |
+| Fly.io App | `landfinder-api` — machine `849245c22246d8` |
+| Supabase | `https://pdyynsainuyvbreeqluk.supabase.co` |
+| Landing Site | `https://landfinder-web.pages.dev` |
