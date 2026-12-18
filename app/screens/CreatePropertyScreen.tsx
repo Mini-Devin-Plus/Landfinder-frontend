@@ -71,6 +71,27 @@ export default function CreatePropertyScreen({ navigation }: Props) {
     }
   };
 
+  // KYC gate — agents must be verified before listing
+  if (currentUser && ['Agent', 'Seller', 'Landlord'].includes(currentUser.role) && (currentUser as any).verificationTier === 'None') {
+    return (
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorTitle}>Identity Verification Required</Text>
+        <Text style={styles.errorText}>
+          You need to verify your identity before listing properties on Landfinder. This protects buyers and builds trust.
+        </Text>
+        <TouchableOpacity
+          style={styles.subscribeButton}
+          onPress={() => navigation.navigate('KYCConsent')}
+        >
+          <Text style={styles.subscribeButtonText}>Verify My Identity</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+          <Text style={styles.backButtonText}>Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   // Check permissions and subscription
   if (!currentUser || !RoleCapabilities.canListProperty(currentUser.role)) {
     return (

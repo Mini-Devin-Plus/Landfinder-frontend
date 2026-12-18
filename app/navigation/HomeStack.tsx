@@ -11,6 +11,7 @@ import DealSelectionScreen from '../screens/DealSelectionScreen';
 import KYCConsentScreen from '../screens/KYCConsentScreen';
 import KYCVerificationScreen from '../screens/KYCVerificationScreen';
 import KYCStatusScreen from '../screens/KYCStatusScreen';
+import PropertyVerificationScreen from '../screens/PropertyVerificationScreen';
 import { Property } from '../utils/mockData';
 
 export type HomeStackParamList = {
@@ -25,6 +26,7 @@ export type HomeStackParamList = {
   KYCConsent: undefined;
   KYCVerification: undefined;
   KYCStatus: undefined;
+  PropertyVerification: { propertyId: string; propertyAddress: string; verifierType: 'agent' | 'buyer' };
 };
 
 const Stack = createStackNavigator<HomeStackParamList>();
@@ -143,6 +145,9 @@ export default function HomeStack() {
       />
       <Stack.Screen name="KYCStatus" component={KYCStatusScreen}
         options={{ title: 'Verification Status', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
+      />
+      <Stack.Screen name="PropertyVerification" component={PropertyVerificationScreen}
+        options={{ title: 'Property Verification', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
       />
     </Stack.Navigator>
   );

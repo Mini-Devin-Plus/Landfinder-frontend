@@ -182,6 +182,29 @@ export default function ProfileScreen({ navigation }: { navigation: any }) {
           <Text style={styles.fieldLabel}>Member Since</Text>
           <Text style={styles.fieldValue}>{user.createdAt.toLocaleDateString()}</Text>
         </View>
+
+        {/* Verification Tier */}
+        <View style={styles.fieldGroup}>
+          <Text style={styles.fieldLabel}>Verification Tier</Text>
+          {(user as any).verificationTier && (user as any).verificationTier !== 'None' ? (
+            <View style={styles.tierRow}>
+              <Text style={styles.tierBadge}>
+                {(user as any).verificationTier === 'Gold' ? '🥇' : (user as any).verificationTier === 'Silver' ? '🥈' : '🥉'}
+                {' '}{(user as any).verificationTier} Agent
+              </Text>
+              <TouchableOpacity onPress={() => navigation.navigate('KYCStatus')}>
+                <Text style={styles.viewStatusText}>View Status</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.verifyNowButton}
+              onPress={() => navigation.navigate('KYCConsent')}
+            >
+              <Text style={styles.verifyNowText}>Get Verified →</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Subscription Details */}
@@ -420,6 +443,33 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.sm,
   },
   subscribeNowButtonText: {
+    color: colors.surface,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  tierRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  tierBadge: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text.primary,
+  },
+  viewStatusText: {
+    fontSize: 13,
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  verifyNowButton: {
+    backgroundColor: colors.primary,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: borderRadius.sm,
+    alignSelf: 'flex-start',
+  },
+  verifyNowText: {
     color: colors.surface,
     fontSize: 14,
     fontWeight: '600',

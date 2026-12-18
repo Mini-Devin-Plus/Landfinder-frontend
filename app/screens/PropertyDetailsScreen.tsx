@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { api } from '../services/api';
 import { useUser } from '../context/UserContext';
+import { Platform } from 'react-native';
 import { colors, borderRadius, spacing } from '../theme/colors';
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
 
 export default function PropertyDetailsScreen({ route, navigation }: Props) {
   const { propertyId } = route.params;
+  const { user } = useUser();
   const [property, setProperty] = useState<any | null>(null);
   const [agent, setAgent] = useState<any | null>(null);
   const [reviews, setReviews] = useState<any[]>([]);
@@ -45,6 +47,10 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
     }
   };
 
+  const isOwner = user && property && user.id === property.agent_id;
+  const isVerified = property?.verified_status === 'Verified';
+  const isFullyVerified = isVerified && property?.property_verified_type === 'full';
+
   if (loading || !property) {
     return (
       <View style={styles.loadingContainer}>
@@ -58,9 +64,14 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
       {/* Image Carousel Placeholder */}
       <View style={styles.imageCarousel}>
         <Image source={{ uri: (property.images && property.images[0]) || 'https://via.placeholder.com/300x200' }} style={styles.mainImage} />
-        {property.verified_status === 'Verified' && (
+        {isFullyVerified && (
+          <View style={[styles.verifiedBadge, { backgroundColor: colors.secondary }]}>
+            <Text style={styles.verifiedText}>🏠 Fully Verified</Text>
+          </View>
+        )}
+        {isVerified && !isFullyVerified && (
           <View style={styles.verifiedBadge}>
-            <Text style={styles.verifiedText}>✓ Verified Property</Text>
+            <Text style={styles.verifiedText}>✓ Digitally Verified</Text>
           </View>
         )}
         <View style={styles.imageIndicator}>
@@ -142,6 +153,73 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
                 <Text style={styles.reviewComment}>{review.comment}</Text>
               </View>
             ))}
+          </View>
+        )}
+      </View>
+
+      {/* Property Verification Section */}
+      <View style={styles.verificationSection}>
+        <Text style={styles.sectionTitle}>Property Verification</Text>
+
+        {isVerified && (
+          <View style={styles.verifiedInfoBox}>
+            <Text style={styles.verifiedInfoTitle}>
+              {isFullyVerified ? '🏠 Fully Verified Property' : '✓ Digitally Verified Property'}
+            </Text>
+            <Text style={styles.verifiedInfoDate}>
+              Verified on {new Date(property.property_verified_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </Text>
+            <Text style={styles.verifiedInfoBy}>
+              Verified by: {property.property_verified_by === 'agent' ? 'Listing Agent' : 'Independent Buyer'}
+            </Text>
+          </View>
+        )}
+
+        {/* Agent CTA — only shown to property owner */}
+        {isOwner && !isVerified && (
+          <View style={styles.verifyCTABox}>
+            <Text style={styles.verifyCTATitle}>Verify This Property</Text>
+            <Text style={styles.verifyCTADesc}>Add a verification badge to increase buyer trust and get more enquiries.</Text>
+            <View style={styles.verifyCTAOptions}>
+              <TouchableOpacity
+                style={styles.verifyCTAButton}
+                onPress={() => navigation.navigate('PropertyVerification', { propertyId: property.id, propertyAddress: property.location, verifierType: 'agent' })}
+              >
+                <Text style={styles.verifyCTAButtonText}>Digital — ₦12,500</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.verifyCTAButton, styles.verifyCTAButtonFull]}
+                onPress={() => navigation.navigate('PropertyVerification', { propertyId: property.id, propertyAddress: property.location, verifierType: 'agent' })}
+              >
+                <Text style={styles.verifyCTAButtonText}>Full — ₦100,000</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* Buyer CTA — shown to non-owners */}
+        {!isOwner && user && (
+          <View style={styles.verifyCTABox}>
+            {isVerified && (
+              <Text style={styles.verifyCTADesc}>The agent has verified this property. You can also run your own independent verification.</Text>
+            )}
+            {!isVerified && (
+              <Text style={styles.verifyCTADesc}>This property has not been verified yet. Run your own independent verification before making a decision.</Text>
+            )}
+            <View style={styles.verifyCTAOptions}>
+              <TouchableOpacity
+                style={styles.verifyCTAButton}
+                onPress={() => navigation.navigate('PropertyVerification', { propertyId: property.id, propertyAddress: property.location, verifierType: 'buyer' })}
+              >
+                <Text style={styles.verifyCTAButtonText}>Digital — ₦25,000</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.verifyCTAButton, styles.verifyCTAButtonFull]}
+                onPress={() => navigation.navigate('PropertyVerification', { propertyId: property.id, propertyAddress: property.location, verifierType: 'buyer' })}
+              >
+                <Text style={styles.verifyCTAButtonText}>Full — ₦120,000</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
       </View>
@@ -410,5 +488,71 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.text.primary,
     lineHeight: 20,
+  },
+  verificationSection: {
+    backgroundColor: colors.surface,
+    marginTop: spacing.sm,
+    padding: spacing.xl,
+  },
+  verifiedInfoBox: {
+    backgroundColor: '#F0FDF4',
+    borderRadius: borderRadius.md,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  verifiedInfoTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.accent,
+    marginBottom: spacing.xs,
+  },
+  verifiedInfoDate: {
+    fontSize: 13,
+    color: colors.text.secondary,
+    marginBottom: spacing.xs,
+  },
+  verifiedInfoBy: {
+    fontSize: 13,
+    color: colors.text.secondary,
+  },
+  verifyCTABox: {
+    backgroundColor: colors.gray[50],
+    borderRadius: borderRadius.md,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  verifyCTATitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text.primary,
+    marginBottom: spacing.sm,
+  },
+  verifyCTADesc: {
+    fontSize: 13,
+    color: colors.text.secondary,
+    lineHeight: 18,
+    marginBottom: spacing.md,
+  },
+  verifyCTAOptions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  verifyCTAButton: {
+    flex: 1,
+    backgroundColor: colors.primary,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.sm,
+    alignItems: 'center',
+  },
+  verifyCTAButtonFull: {
+    backgroundColor: colors.secondary,
+  },
+  verifyCTAButtonText: {
+    color: colors.surface,
+    fontSize: 13,
+    fontWeight: '700',
   },
 });
