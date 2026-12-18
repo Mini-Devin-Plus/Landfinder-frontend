@@ -809,6 +809,84 @@ git push origin main
 | **Korapay Tier 2 KYC** | BVN + Liveness → Silver tier. Deferred until Korapay service agreement signed. | Korapay agreement |
 | **Paystack integration** | `PAYSTACK_SECRET_KEY` not yet set on Fly.io — needed for property verification payments. | User action — add Paystack key |
 
+### Kora Identity Agreement — Signed 17 Dec 2026
+
+**Agreement signed:** Tradilink Africa Solution Limited + Kora Payments Network Limited
+**Signed by:** Freeson Eze (CEO), 18 Dec 2026
+**Document ID:** `035GgscXyAgKADjaLdZDhe`
+
+**What Kora covers (Schedule 1 pricing):**
+| Service | Price |
+|---------|-------|
+| BVN | ₦100 |
+| NIN | ₦100 |
+| Liveness Check | ₦100 |
+| Facial Matching | ₦100 |
+| International Passport (Document Verification / OCR) | $1.00 |
+
+**Critical finding — Landfinder not yet covered:**
+- Clause 2.2: Merchant cannot sublicense or share API access with any third party without Kora's written consent
+- Clause 4.3: Kora can cancel access if they discover sharing with a third party
+- Agreement was signed for TradiChatter only — Landfinder is a separate product
+- **Action taken:** Email drafted to `ayodeji@korapay.com` requesting addendum to cover Landfinder
+- **Subject:** `Re: Identity Agreement – Request to Extend Coverage to Landfinder Platform \| Tradilink Africa Solution Limited`
+- **Status:** Awaiting Kora reply ⏳
+
+**What changes once Kora approves Landfinder:**
+
+1. **New backend file: `src/services/KoraService.ts`**
+   - Similar structure to `CoreIDService.ts`
+   - Methods: `getAccessToken()`, `initiatePassportVerification(userId, documentImage)`, `initiateBVNLiveness(userId, bvn)`, `verifyWebhookSignature()`
+   - Fly.io secrets to add: `KORA_API_KEY`, `KORA_BASE_URL`, `KORA_WEBHOOK_SECRET`
+
+2. **Update `prisma/schema.prisma`**
+   - Add `verification_method` field to `kyc_sessions` table: `"NIN_COREID" \| "PASSPORT_KORA" \| "BVN_KORA"`
+   - Tracks which path the agent used to reach their tier
+
+3. **Update `src/routes/kyc.ts`**
+   - Update `POST /kyc/initiate-agent` to accept `{ method: "nin" \| "passport", nin?: string, documentImage?: string }`
+   - NIN path → CoreID (existing)
+   - Passport path → Kora Document Verification + Liveness
+   - Both paths → Bronze tier on PASSED webhook
+   - Add `POST /kyc/webhook-kora` — separate webhook endpoint for Kora callbacks
+   - Configure Kora webhook URL: `https://landfinder-api.fly.dev/kyc/webhook-kora`
+
+4. **Update `app/screens/KYCVerificationScreen.tsx`**
+   - Replace single NIN input with two option cards:
+   ```
+   ┌─────────────────┐  ┌─────────────────┐
+   │  Use NIN        │  │  Use Passport   │
+   │  Instant check  │  │  Scan document  │
+   │  via CoreID     │  │  via Kora       │
+   │  [Select]       │  │  [Select]       │
+   └─────────────────┘  └─────────────────┘
+   ```
+   - NIN selected → existing NIN input + CoreID flow
+   - Passport selected → camera/upload UI → Kora Document Verification flow
+   - Both paths lead to Bronze tier
+   - Polling `GET /kyc/status` works the same for both paths
+
+5. **Update `app/screens/KYCConsentScreen.tsx`**
+   - Add Kora mention alongside VerifyMe/QoreID
+   - Text: *"Your identity will be verified by VerifyMe Nigeria Limited (NIN path) or Kora Payments Network Limited (Passport path) depending on your selection"
+   - Required by Kora DPA Annex Clause 2.2(f) — explicit biometric consent
+
+6. **Tier 2 Silver (BVN via Kora) — also deferred until Kora approval**
+   - `POST /kyc/initiate-tier2` → Kora BVN + Liveness + optional CAC
+   - Silver tier badge on PASSED
+   - Unlocks Pro subscription volume
+
+**Build order once Kora approves:**
+```
+Step A → Add verification_method to kyc_sessions (prisma db push)
+Step B → KoraService.ts
+Step C → Update kyc.ts (passport path + kora webhook)
+Step D → Update KYCVerificationScreen (two option cards)
+Step E → Update KYCConsentScreen (add Kora mention)
+Step F → Deploy + configure Kora webhook URL in Kora dashboard
+Step G → Test with Kora sandbox credentials
+```
+
 ### Key Credentials Reference
 | Service | Key/Value |
 |---------|----------|
