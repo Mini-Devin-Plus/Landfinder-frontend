@@ -1199,4 +1199,217 @@ Always use: `set FLY_NO_UPDATE_CHECK=1 && C:\Users\user\.fly\bin\fly.exe`
 
 ---
 
-*Last updated: Session 21 — Phase 2.7 + 2.8 complete. Next: Phase 2.9 — Rent Verification.*
+## Session 22 — Phase 2.9: Rent Verification + Phase 3.2: Profile Screen + Phase 3.3: Saved Properties + Phase 3.4: Admin User Management + Phase 3.5: Cloudflare R2 Image Upload
+
+### What Was Done
+
+**Phase 2.9 — Rent Verification**
+- Built `app/screens/RentVerificationScreen.tsx` — 3-tier selector (Basic ₦8k / Standard ₦20k / Premium ₦35k), Flutterwave payment, status view for existing sessions
+- Added rent verification endpoints to `src/routes/kyc.ts`:
+  - `POST /kyc/rent-verification/initiate` — creates Flutterwave payment link
+  - `POST /kyc/rent-verification/confirm-payment` — verifies payment, creates kyc_session
+  - `GET /kyc/rent-verification/status/:propertyId` — returns session status for tenant
+- Registered `RentVerification` screen in `HomeStack.tsx`
+
+**Phase 3.2 — Profile Screen**
+- Rewrote `app/screens/ProfileScreen.tsx` — real API (`GET /users/me`), edit name/email, deals history, tier badge (Bronze/Silver/Gold), KYC nav, logout with confirm dialog
+
+**Phase 3.3 — Saved Properties**
+- Added `saved_properties` table to Supabase + Prisma schema (13 models total)
+- Added backend routes to `properties.ts`:
+  - `POST /properties/:id/save` — upsert save
+  - `DELETE /properties/:id/save` — unsave
+  - `GET /properties/saved` — list saved with property + agent data
+- Rewrote `app/screens/SavedScreen.tsx` — real API, `useFocusEffect` reload, unsave button per card
+- Updated `PropertyDetailsScreen` — save/unsave toggle (♡/♥ heart icon), reads saved state on load
+- Added `delete` method to `app/services/api.ts`
+
+**Phase 3.4 — Admin User Management**
+- Created `src/routes/admin.ts`:
+  - `GET /admin/users` — list all users with stats (deal count, review count, avg rating)
+  - `POST /admin/users/:id/suspend` — set `is_suspended = true`
+  - `POST /admin/users/:id/activate` — set `is_suspended = false`
+  - All endpoints protected by `x-admin-key` header
+- Rewrote `admin-web/src/screens/AdminUserManagement.tsx` — real backend API, user list with stats, search, role filter, suspend/activate buttons
+- Registered admin routes in `index.ts`
+
+**Phase 3.5 — Cloudflare R2 Image Upload**
+
+*R2 Bucket Setup*
+- Created bucket: `landfinder-images` (Western Europe — WEUR)
+- Enabled Public Development URL: `https://pub-cbd10e1a0d844c05ad9c3d125ce34d05.r2.dev`
+- Added CORS policy: `AllowedOrigins: ["*"]`, `AllowedMethods: ["GET", "PUT"]`, `AllowedHeaders: ["*"]`
+- Created Account API token `landfinder-r2-images` — Object Read & Write, scoped to `landfinder-images` bucket
+
+*R2 Credentials (on Fly.io as secrets)*
+| Secret | Value |
+|--------|-------|
+| `R2_ACCOUNT_ID` | `efc8e0a4edbc3b546eead1f38a7d88c3` |
+| `R2_ACCESS_KEY_ID` | `e4a78fb66b5c3b4f6aacf8327285c8b8` |
+| `R2_SECRET_ACCESS_KEY` | Set on Fly.io |
+| `R2_BUCKET` | `landfinder-images` |
+| `R2_PUBLIC_URL` | `https://pub-cbd10e1a0d844c05ad9c3d125ce34d05.r2.dev` |
+
+*Backend*
+- Installed `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` (S3-compatible SDK pointed at R2 — no AWS billing)
+- Created `src/routes/upload.ts`:
+  - `POST /upload/presign` — authenticated, generates presigned PUT URL (5 min expiry), returns `{ url, publicUrl }`
+  - Scoped to `image/*` content types only
+  - Key format: `properties/{uuid}.{ext}`
+- Registered at `/upload` prefix in `index.ts`
+- Updated `POST /properties` to accept `images?: string[]` array
+
+*Frontend*
+- Installed `expo-image-picker`
+- Updated `CreatePropertyScreen.tsx`:
+  - "Add Photos" button — opens device photo library, up to 5 images, quality 0.7
+  - Horizontal thumbnail row with ✕ remove button per image
+  - On submit: calls `/upload/presign` per image → PUT directly to R2 → sends public URLs with property form
+  - No backend bandwidth used — device uploads straight to R2
+
+*Upload Flow*
+```
+User picks photos → tap Create Listing
+→ POST /upload/presign (per image) → get presigned PUT URL + public URL
+→ PUT image blob directly to R2 (browser/app → R2, no backend)
+→ POST /properties with imageUrls array
+→ Property stored with R2 public URLs
+```
+
+### Packages Installed
+```bash
+# Backend
+cd C:\VerifyHomeBackend
+npm install @aws-sdk/client-s3 @aws-sdk/s3-request-presigner
+
+# Frontend
+cd C:\VerifyHomeApp\app
+npx expo install expo-image-picker
+```
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Frontend | `5120be0` | Phase 3.5: R2 image upload in CreatePropertyScreen |
+| Backend | deployed | Phase 3.5: upload presign route + R2 secrets |
+
+---
+
+## Current State of the Project (Updated — Session 22)
+
+### Deployments Live
+| Service | URL | Status |
+|---------|-----|--------|
+| Backend API | `https://landfinder-api.fly.dev` | ✅ Live |
+| Admin Portal | `https://landfinder-admin-web.pages.dev` | ✅ Live |
+| Landing Site | `https://landfinder-web.pages.dev` | ✅ Live |
+| R2 Bucket | `https://pub-cbd10e1a0d844c05ad9c3d125ce34d05.r2.dev` | ✅ Live |
+| Fly.io Machine | `849245c22246d8` (lhr) | ✅ Running |
+
+### Supabase Tables (13 total)
+`users`, `otp_sessions`, `user_sessions`, `properties`, `reviews`, `deals`, `kyc_sessions`, `chat_rooms`, `chat_participants`, `messages`, `push_tokens`, `notifications`, `saved_properties`
+
+### Backend Routes
+| Prefix | Endpoints |
+|--------|-----------|
+| `/auth` | send-otp, verify-otp, logout |
+| `/users` | GET /me, PATCH /me, GET /:id |
+| `/properties` | GET / (with filters), GET /:id, POST /, POST /:id/save, DELETE /:id/save, GET /saved |
+| `/kyc` | consent, initiate-agent, property/initiate, property/confirm-payment, property/status/:id, rent-verification/initiate, rent-verification/confirm-payment, rent-verification/status/:id, webhook |
+| `/deals` | GET /, GET /:id, POST /, PATCH /:id, POST /initiate-payment |
+| `/chat` | POST /rooms, GET /rooms, GET /rooms/:id/messages, POST /rooms/:id/messages + Socket.io |
+| `/reviews` | POST /, GET /agent/:agentId |
+| `/notifications` | POST /register-token, GET /, PATCH /:id/read, PATCH /read-all |
+| `/admin` | GET /users, POST /users/:id/suspend, POST /users/:id/activate |
+| `/upload` | POST /presign |
+
+### Completed Phases
+| Phase | Description | Status |
+|-------|-------------|--------|
+| 0 | Project foundation, Metro fix, mock data | ✅ |
+| 1 | Supabase + Fastify backend, Fly.io deploy | ✅ |
+| 2.1 | Property listings real API | ✅ |
+| 2.2 | Agent KYC (CoreID NIN + Face + Liveness) | ✅ |
+| 2.3 | Property verification (Flutterwave payments) | ✅ |
+| 2.4 | GoldTierService (auto-upgrade on 10 deals + 4.5★) | ✅ |
+| 2.5 | Deals frontend + Flutterwave payment link | ✅ |
+| 2.6 | Reviews & Ratings | ✅ |
+| 2.7 | Push notifications (Expo + in-app) | ✅ |
+| 2.8 | Property search & filters | ✅ |
+| 2.9 | Rent Verification (3-tier, Flutterwave) | ✅ |
+| 3.1 | Real-time chat (Socket.io) | ✅ |
+| 3.2 | Profile Screen (real API, tier badge, deals history) | ✅ |
+| 3.3 | Saved Properties (save/unsave, saved list) | ✅ |
+| 3.4 | Admin User Management (real backend, suspend/activate) | ✅ |
+| 3.5 | Cloudflare R2 image upload (presigned URLs, direct upload) | ✅ |
+
+### Next Phases
+
+**Phase 3.6 — Property Images Display**
+- `PropertyDetailsScreen` — show uploaded R2 images in a horizontal scroll gallery
+- `PropertyCard` component — show first image as thumbnail (fallback to placeholder)
+- `HomeScreen` — property cards with real images
+
+**Phase 3.7 — Deal Payment Confirmation Flow**
+- After Flutterwave redirect back to app, confirm payment via `/deals/confirm-payment`
+- Update deal status to FUNDED automatically
+- Deep link handling for Flutterwave redirect URL
+
+**Phase 3.8 — Admin Inspection Jobs**
+- `AdminInspectionJobs` screen already built — wire to real backend
+- Add `GET /admin/inspections` + `PATCH /admin/inspections/:id/complete` endpoints
+- Inspectors mark rent verification jobs complete → tenant gets in-app notification
+
+**Phase 3.9 — Landing Site Polish**
+- Add real screenshots/mockups to landing site
+- Add download links (App Store / Play Store placeholders)
+- Add contact form wired to email
+
+**Phase 4.0 — App Store Preparation**
+- Expo EAS build setup
+- App icons + splash screen final assets
+- Privacy policy + terms of service linked from app
+- TestFlight (iOS) + Play Store internal testing track
+
+### Fly.io Secrets (All Set)
+| Secret | Value |
+|--------|-------|
+| `DATABASE_URL` | Supabase session pooler |
+| `TERMII_API_KEY` | Set |
+| `TERMII_SENDER_ID` | `LandFinder` (pending approval) |
+| `TERMII_BASE_URL` | Set |
+| `COREID_CLIENT_ID` | `G92EKWW53AZNLI8QQ7BZ` |
+| `COREID_SECRET_KEY` | Set |
+| `COREID_BASE_URL` | `https://api.qoreid.com` |
+| `COREID_WEBHOOK_SECRET` | `e29055f2bfed4865ebc120091a6bd618` |
+| `FLW_SECRET_KEY` | Set (live key) |
+| `ADMIN_KEY` | `lf-admin-k9x2mQ7vRpN4wZ8jYtE3bL6sA1cU5hD0` |
+| `R2_ACCOUNT_ID` | `efc8e0a4edbc3b546eead1f38a7d88c3` |
+| `R2_ACCESS_KEY_ID` | `e4a78fb66b5c3b4f6aacf8327285c8b8` |
+| `R2_SECRET_ACCESS_KEY` | Set |
+| `R2_BUCKET` | `landfinder-images` |
+| `R2_PUBLIC_URL` | `https://pub-cbd10e1a0d844c05ad9c3d125ce34d05.r2.dev` |
+
+### ⏳ Pending Items
+| Item | Details | Blocked By |
+|------|---------|------------|
+| Termii LandFinder Sender ID | Needs domain registration to complete application | User action — register domain |
+| Korapay Landfinder approval | Email sent to `ayodeji@korapay.com` — awaiting reply | Kora reply |
+| Silver tier KYC (BVN) | Deferred until Kora approves Landfinder | Kora approval |
+| Passport KYC path (Kora) | Deferred until Kora approves Landfinder | Kora approval |
+| Real Expo push notifications | Works on physical device only — simulator/web skipped gracefully | None (works as-is) |
+| R2 custom domain | Public dev URL is rate-limited — add custom domain for production | User action (optional for now) |
+
+### Three Separate Git Repos
+| Repo | Local Path | GitHub |
+|------|-----------|--------|
+| Frontend | `C:\VerifyHomeApp` | `Landfinder-frontend.git` |
+| Admin | `C:\VerifyHomeApp\admin-web` | `Landfinder-Admin-Web.git` (own `.git`) |
+| Backend | `C:\VerifyHomeBackend` | `Landfinder-backend.git` |
+
+### Fly CLI
+Always use: `set FLY_NO_UPDATE_CHECK=1 && C:\Users\user\.fly\bin\fly.exe`
+
+---
+
+*Last updated: Session 22 — Phases 2.9, 3.2, 3.3, 3.4, 3.5 complete. Next: Phase 3.6 — Property Images Display.*
