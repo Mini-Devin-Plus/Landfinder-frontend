@@ -1,477 +1,314 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
-import { User, UserSubscription } from '@shared/types/database';
+import React, { useState, useEffect, useCallback, Platform } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert } from 'react-native';
 import { useUser } from '../context/UserContext';
-import { SubscriptionService } from '@shared/services/MockServices';
-import { RoleCapabilities } from '../utils/RoleCapabilities';
+import { api } from '../services/api';
+import { NativeStorage } from '../services/storage.native';
+import { WebStorage } from '../services/storage.web';
 import { colors, borderRadius, spacing } from '../theme/colors';
+
+const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
+
+const TIER_ICONS: Record<string, string> = { Gold: '🥇', Silver: '🥈', Bronze: '🥉', None: '—' };
+const TIER_COLORS: Record<string, string> = {
+  Gold: '#C9A84C', Silver: '#8E9BAE', Bronze: '#A0522D', None: colors.gray[400]
+};
+const ROLE_COLORS: Record<string, string> = {
+  Agent: colors.primary, Buyer: colors.accent, Tenant: colors.warning,
+  Seller: colors.secondary, Landlord: colors.error,
+};
+const DEAL_STATUS_LABELS: Record<string, string> = {
+  INITIATED: 'Created', PENDING_PAYMENT: 'Awaiting Payment', FUNDED: 'Funded',
+  CONFIRMED: 'Confirmed', COMPLETED: 'Completed', CANCELLED: 'Cancelled', DISPUTED: 'Disputed',
+};
+const DEAL_STATUS_COLORS: Record<string, string> = {
+  COMPLETED: colors.accent, CANCELLED: colors.error, DISPUTED: colors.warning,
+};
 
 export default function ProfileScreen({ navigation }: { navigation: any }) {
   const { user, logout } = useUser();
-  const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [editedUser, setEditedUser] = useState<Partial<User>>({});
-  const [subscription, setSubscription] = useState<UserSubscription | null>(null);
-  const [subscriptionLoading, setSubscriptionLoading] = useState(true);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [deals, setDeals] = useState<any[]>([]);
+  const [dealsLoading, setDealsLoading] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
-    if (user) {
-      setEditedUser(user);
-      loadSubscription();
-    }
+    if (user) { setName(user.name); setEmail(user.email || ''); }
+    loadDeals();
   }, [user]);
 
-  const loadSubscription = async () => {
-    if (!user || !RoleCapabilities.requiresActiveSubscription(user.role)) {
-      setSubscriptionLoading(false);
-      return;
-    }
-
+  const loadDeals = useCallback(async () => {
     try {
-      const userSubscription = await SubscriptionService.getUserSubscription(user.id);
-      setSubscription(userSubscription);
-    } catch (error) {
-      console.error('Error loading subscription:', error);
-      setSubscription(null);
-    } finally {
-      setSubscriptionLoading(false);
+      const token = await storage.getItem('sessionToken');
+      if (!token) return;
+      const data = await api.get<any>('/deals', token);
+      setDeals(data.deals || []);
+    } catch { /* no deals yet */ } finally {
+      setDealsLoading(false);
     }
-  };
+  }, []);
 
-  const handleSave = () => {
-    // In real app, this would call UserService.updateUser()
-    setEditing(false);
+  const handleSave = async () => {
+    if (!name.trim()) { Alert.alert('Error', 'Name cannot be empty'); return; }
+    setSaving(true);
+    try {
+      const token = await storage.getItem('sessionToken');
+      if (!token) return;
+      await api.patch('/users/me', { name: name.trim(), email: email.trim() || undefined }, token);
+      setEditing(false);
+      Alert.alert('Saved', 'Profile updated successfully');
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Failed to save profile');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleLogout = async () => {
-    setLoading(true);
-    try {
-      await logout();
-    } catch (error) {
-      console.error('Error logging out:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getRoleColor = (role: string) => {
-    switch (role) {
-      case 'Agent': return colors.primary;
-      case 'Buyer': return colors.success;
-      case 'Tenant': return colors.warning;
-      case 'Seller': return colors.secondary || colors.primary;
-      case 'Landlord': return colors.error; // Distinct color for Landlord
-      default: return colors.gray[500];
-    }
-  };
-
-  const getVerificationColor = (status: string) => {
-    switch (status) {
-      case 'Verified': return colors.success;
-      case 'Pending': return colors.warning;
-      case 'Rejected': return colors.error;
-      default: return colors.gray[500];
-    }
+    Alert.alert('Logout', 'Are you sure you want to log out?', [
+      { text: 'Cancel' },
+      {
+        text: 'Logout', style: 'destructive', onPress: async () => {
+          setLoggingOut(true);
+          try { await logout(); } finally { setLoggingOut(false); }
+        }
+      }
+    ]);
   };
 
   if (!user) {
-    return (
-      <View style={styles.errorContainer}>
-        <Text style={styles.errorText}>No user logged in</Text>
-      </View>
-    );
+    return <View style={styles.centered}><Text style={styles.errorText}>Not logged in</Text></View>;
   }
+
+  const tier = user.verificationTier || 'None';
+  const completedDeals = deals.filter(d => d.status === 'COMPLETED').length;
+  const activeDeals = deals.filter(d => !['COMPLETED', 'CANCELLED'].includes(d.status)).length;
 
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{user.name.charAt(0)}</Text>
+          <Text style={styles.avatarText}>{user.name.charAt(0).toUpperCase()}</Text>
         </View>
         <Text style={styles.name}>{user.name}</Text>
-        <View style={[styles.roleBadge, { backgroundColor: getRoleColor(user.role) }]}>
-          <Text style={styles.roleText}>{user.role}</Text>
+        <View style={styles.badgeRow}>
+          <View style={[styles.badge, { backgroundColor: ROLE_COLORS[user.role] || colors.gray[500] }]}>
+            <Text style={styles.badgeText}>{user.role}</Text>
+          </View>
+          {tier !== 'None' && (
+            <View style={[styles.badge, { backgroundColor: TIER_COLORS[tier] }]}>
+              <Text style={styles.badgeText}>{TIER_ICONS[tier]} {tier}</Text>
+            </View>
+          )}
         </View>
-        <View style={[styles.verificationBadge, { backgroundColor: getVerificationColor(user.verificationStatus) }]}>
-          <Text style={styles.verificationText}>{user.verificationStatus}</Text>
+        <Text style={styles.phone}>{user.phone}</Text>
+      </View>
+
+      {/* Stats row */}
+      <View style={styles.statsRow}>
+        <View style={styles.statItem}>
+          <Text style={styles.statValue}>{completedDeals}</Text>
+          <Text style={styles.statLabel}>Completed Deals</Text>
+        </View>
+        <View style={styles.statDivider} />
+        <View style={styles.statItem}>
+          <Text style={styles.statValue}>{activeDeals}</Text>
+          <Text style={styles.statLabel}>Active Deals</Text>
+        </View>
+        <View style={styles.statDivider} />
+        <View style={styles.statItem}>
+          <Text style={styles.statValue}>{tier === 'None' ? '—' : tier}</Text>
+          <Text style={styles.statLabel}>Trust Tier</Text>
         </View>
       </View>
 
-      {/* Profile Information */}
+      {/* Profile Info */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Profile Information</Text>
-          <TouchableOpacity 
-            style={styles.editButton}
-            onPress={() => editing ? handleSave() : setEditing(true)}
-          >
-            <Text style={styles.editButtonText}>{editing ? 'Save' : 'Edit'}</Text>
-          </TouchableOpacity>
+          {!editing ? (
+            <TouchableOpacity style={styles.editBtn} onPress={() => setEditing(true)}>
+              <Text style={styles.editBtnText}>Edit</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.editActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => { setEditing(false); setName(user.name); setEmail(user.email || ''); }}>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.saveBtn, saving && styles.saveBtnDisabled]} onPress={handleSave} disabled={saving}>
+                {saving ? <ActivityIndicator size="small" color={colors.surface} /> : <Text style={styles.saveBtnText}>Save</Text>}
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
-        <View style={styles.fieldGroup}>
+        <View style={styles.field}>
           <Text style={styles.fieldLabel}>Full Name</Text>
           {editing ? (
-            <TextInput
-              style={styles.fieldInput}
-              value={editedUser.name || ''}
-              onChangeText={(text) => setEditedUser(prev => ({ ...prev, name: text }))}
-              placeholder="Enter your full name"
-            />
+            <TextInput style={styles.fieldInput} value={name} onChangeText={setName} placeholder="Your full name" placeholderTextColor={colors.text.light} />
           ) : (
             <Text style={styles.fieldValue}>{user.name}</Text>
           )}
         </View>
 
-        <View style={styles.fieldGroup}>
+        <View style={styles.field}>
           <Text style={styles.fieldLabel}>Email Address</Text>
           {editing ? (
-            <TextInput
-              style={styles.fieldInput}
-              value={editedUser.email || ''}
-              onChangeText={(text) => setEditedUser(prev => ({ ...prev, email: text }))}
-              placeholder="Enter your email"
-              keyboardType="email-address"
-            />
+            <TextInput style={styles.fieldInput} value={email} onChangeText={setEmail} placeholder="your@email.com" placeholderTextColor={colors.text.light} keyboardType="email-address" autoCapitalize="none" />
           ) : (
-            <Text style={styles.fieldValue}>{user.email}</Text>
+            <Text style={styles.fieldValue}>{user.email || '—'}</Text>
           )}
         </View>
 
-        <View style={styles.fieldGroup}>
+        <View style={styles.field}>
           <Text style={styles.fieldLabel}>Phone Number</Text>
-          {editing ? (
-            <TextInput
-              style={styles.fieldInput}
-              value={editedUser.phone || ''}
-              onChangeText={(text) => setEditedUser(prev => ({ ...prev, phone: text }))}
-              placeholder="Enter your phone number"
-              keyboardType="phone-pad"
-            />
-          ) : (
-            <Text style={styles.fieldValue}>{user.phone}</Text>
-          )}
+          <Text style={styles.fieldValue}>{user.phone} ✓</Text>
         </View>
 
-        <View style={styles.fieldGroup}>
+        <View style={styles.field}>
           <Text style={styles.fieldLabel}>Role</Text>
           <Text style={styles.fieldValue}>{user.role}</Text>
         </View>
       </View>
 
-      {/* Verification Details */}
+      {/* Verification */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Verification Details</Text>
-        
-        {user.bvn && (
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>BVN</Text>
-            <Text style={styles.fieldValue}>***{user.bvn.slice(-4)}</Text>
+        <Text style={styles.sectionTitle}>Verification</Text>
+        <View style={styles.verifyRow}>
+          <View>
+            <Text style={styles.fieldLabel}>Trust Tier</Text>
+            <Text style={[styles.tierText, { color: TIER_COLORS[tier] }]}>
+              {tier === 'None' ? 'Not verified' : `${TIER_ICONS[tier]} ${tier} Agent`}
+            </Text>
           </View>
-        )}
-        
-        {user.nin && (
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>NIN</Text>
-            <Text style={styles.fieldValue}>***{user.nin.slice(-4)}</Text>
-          </View>
-        )}
-        
-        <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>Member Since</Text>
-          <Text style={styles.fieldValue}>{user.createdAt.toLocaleDateString()}</Text>
-        </View>
-
-        {/* Verification Tier */}
-        <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>Verification Tier</Text>
-          {(user as any).verificationTier && (user as any).verificationTier !== 'None' ? (
-            <View style={styles.tierRow}>
-              <Text style={styles.tierBadge}>
-                {(user as any).verificationTier === 'Gold' ? '🥇' : (user as any).verificationTier === 'Silver' ? '🥈' : '🥉'}
-                {' '}{(user as any).verificationTier} Agent
-              </Text>
-              <TouchableOpacity onPress={() => navigation.navigate('KYCStatus')}>
-                <Text style={styles.viewStatusText}>View Status</Text>
-              </TouchableOpacity>
-            </View>
+          {tier === 'None' ? (
+            <TouchableOpacity style={styles.verifyBtn} onPress={() => navigation.navigate('KYCConsent')}>
+              <Text style={styles.verifyBtnText}>Get Verified →</Text>
+            </TouchableOpacity>
           ) : (
-            <TouchableOpacity
-              style={styles.verifyNowButton}
-              onPress={() => navigation.navigate('KYCConsent')}
-            >
-              <Text style={styles.verifyNowText}>Get Verified →</Text>
+            <TouchableOpacity style={styles.viewStatusBtn} onPress={() => navigation.navigate('KYCStatus')}>
+              <Text style={styles.viewStatusBtnText}>View Status</Text>
             </TouchableOpacity>
           )}
         </View>
+        {tier === 'None' && (
+          <Text style={styles.verifyHint}>
+            Verify your identity to become a trusted agent and unlock more features.
+          </Text>
+        )}
+        {tier === 'Bronze' && (
+          <Text style={styles.verifyHint}>
+            Complete 10 deals with a 4.5★ average rating to automatically upgrade to Gold.
+          </Text>
+        )}
       </View>
 
-      {/* Subscription Details */}
-      {RoleCapabilities.requiresActiveSubscription(user.role) && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Subscription</Text>
-            <TouchableOpacity 
-              style={styles.manageButton}
-              onPress={() => navigation.navigate('Subscription')}
-            >
-              <Text style={styles.manageButtonText}>Manage</Text>
-            </TouchableOpacity>
-          </View>
-          
-          {subscriptionLoading ? (
-            <Text style={styles.loadingText}>Loading subscription...</Text>
-          ) : subscription ? (
-            <>
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Status</Text>
-                <View style={[styles.statusBadge, { backgroundColor: subscription.status === 'active' ? colors.success : colors.error }]}>
-                  <Text style={styles.statusText}>{subscription.status.toUpperCase()}</Text>
-                </View>
-              </View>
-              
-              {subscription.status === 'active' && (
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Expires On</Text>
-                  <Text style={styles.fieldValue}>{subscription.expiryDate.toLocaleDateString()}</Text>
-                </View>
-              )}
-            </>
-          ) : (
-            <View style={styles.noSubscriptionContainer}>
-              <Text style={styles.noSubscriptionText}>No active subscription</Text>
-              <TouchableOpacity 
-                style={styles.subscribeNowButton}
-                onPress={() => navigation.navigate('Subscription')}
-              >
-                <Text style={styles.subscribeNowButtonText}>Subscribe Now</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      )}
-
-      {/* Logout Section */}
+      {/* Deals History */}
       <View style={styles.section}>
-        <TouchableOpacity 
-          style={[styles.logoutButton, loading && styles.logoutButtonDisabled]}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Deals History</Text>
+          {deals.length > 0 && <Text style={styles.dealsCount}>{deals.length} total</Text>}
+        </View>
+        {dealsLoading ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : deals.length === 0 ? (
+          <Text style={styles.emptyText}>No deals yet</Text>
+        ) : (
+          deals.slice(0, 5).map(deal => (
+            <TouchableOpacity
+              key={deal.id}
+              style={styles.dealRow}
+              onPress={() => navigation.navigate('DealStatus', { dealId: deal.id })}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dealTitle}>{deal.properties?.title || 'Property'}</Text>
+                <Text style={styles.dealMeta}>
+                  {deal.deal_type === 'escrow' ? 'Fund Protection' : 'Standard'} · ₦{parseFloat(deal.amount).toLocaleString()}
+                </Text>
+              </View>
+              <View style={[styles.dealStatusBadge, { backgroundColor: (DEAL_STATUS_COLORS[deal.status] || colors.primary) + '20' }]}>
+                <Text style={[styles.dealStatusText, { color: DEAL_STATUS_COLORS[deal.status] || colors.primary }]}>
+                  {DEAL_STATUS_LABELS[deal.status] || deal.status}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ))
+        )}
+        {deals.length > 5 && (
+          <Text style={styles.moreDeals}>+{deals.length - 5} more deals</Text>
+        )}
+      </View>
+
+      {/* Logout */}
+      <View style={styles.section}>
+        <TouchableOpacity
+          style={[styles.logoutBtn, loggingOut && styles.logoutBtnDisabled]}
           onPress={handleLogout}
-          disabled={loading}
+          disabled={loggingOut}
         >
-          <Text style={styles.logoutButtonText}>
-            {loading ? 'Logging out...' : 'Logout'}
-          </Text>
+          {loggingOut
+            ? <ActivityIndicator color={colors.surface} />
+            : <Text style={styles.logoutBtnText}>Logout</Text>
+          }
         </TouchableOpacity>
       </View>
+
+      <View style={{ height: spacing.xxxl }} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  loadingText: {
-    fontSize: 16,
-    color: colors.text.secondary,
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  errorText: {
-    fontSize: 16,
-    color: colors.error,
-  },
-  header: {
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    paddingVertical: spacing.xxxl,
-    paddingHorizontal: spacing.xl,
-  },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  avatarText: {
-    color: colors.surface,
-    fontSize: 32,
-    fontWeight: '600',
-  },
-  name: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.text.primary,
-    marginBottom: spacing.sm,
-  },
-  roleBadge: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.sm,
-    marginBottom: spacing.sm,
-  },
-  roleText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  verificationBadge: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.sm,
-  },
-  verificationText: {
-    color: colors.surface,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  section: {
-    backgroundColor: colors.surface,
-    marginTop: spacing.sm,
-    padding: spacing.xl,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.text.primary,
-  },
-  editButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.sm,
-  },
-  editButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  fieldGroup: {
-    marginBottom: spacing.lg,
-  },
-  fieldLabel: {
-    fontSize: 14,
-    color: colors.text.secondary,
-    marginBottom: spacing.xs,
-    fontWeight: '500',
-  },
-  fieldValue: {
-    fontSize: 16,
-    color: colors.text.primary,
-    paddingVertical: spacing.sm,
-  },
-  fieldInput: {
-    fontSize: 16,
-    color: colors.text.primary,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.gray[300],
-    borderRadius: borderRadius.sm,
-    backgroundColor: colors.surface,
-  },
-  logoutButton: {
-    backgroundColor: colors.error,
-    paddingVertical: spacing.lg,
-    borderRadius: borderRadius.md,
-    alignItems: 'center',
-  },
-  logoutButtonDisabled: {
-    backgroundColor: colors.gray[400],
-  },
-  logoutButtonText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  manageButton: {
-    backgroundColor: colors.success,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.sm,
-  },
-  manageButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  statusBadge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.sm,
-    alignSelf: 'flex-start',
-  },
-  statusText: {
-    color: colors.surface,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  noSubscriptionContainer: {
-    alignItems: 'center',
-    paddingVertical: spacing.lg,
-  },
-  noSubscriptionText: {
-    fontSize: 16,
-    color: colors.text.secondary,
-    marginBottom: spacing.md,
-  },
-  subscribeNowButton: {
-    backgroundColor: colors.success,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: borderRadius.sm,
-  },
-  subscribeNowButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  tierRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  tierBadge: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.text.primary,
-  },
-  viewStatusText: {
-    fontSize: 13,
-    color: colors.primary,
-    fontWeight: '600',
-  },
-  verifyNowButton: {
-    backgroundColor: colors.primary,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: borderRadius.sm,
-    alignSelf: 'flex-start',
-  },
-  verifyNowText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  errorText: { color: colors.error, fontSize: 16 },
+  header: { backgroundColor: colors.primary, alignItems: 'center', paddingTop: 56, paddingBottom: spacing.xxxl, paddingHorizontal: spacing.xl },
+  avatar: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.secondary, justifyContent: 'center', alignItems: 'center', marginBottom: spacing.lg },
+  avatarText: { color: colors.surface, fontSize: 32, fontWeight: '700' },
+  name: { fontSize: 22, fontWeight: '700', color: colors.surface, marginBottom: spacing.md },
+  badgeRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  badge: { paddingHorizontal: spacing.md, paddingVertical: 4, borderRadius: borderRadius.xl },
+  badgeText: { color: colors.surface, fontSize: 13, fontWeight: '600' },
+  phone: { fontSize: 14, color: colors.gray[300] },
+  statsRow: { flexDirection: 'row', backgroundColor: colors.surface, paddingVertical: spacing.xl, borderBottomWidth: 1, borderBottomColor: colors.border },
+  statItem: { flex: 1, alignItems: 'center' },
+  statValue: { fontSize: 22, fontWeight: '700', color: colors.text.primary, marginBottom: 4 },
+  statLabel: { fontSize: 12, color: colors.text.secondary, textAlign: 'center' },
+  statDivider: { width: 1, backgroundColor: colors.border },
+  section: { backgroundColor: colors.surface, marginTop: spacing.sm, padding: spacing.xl },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.lg },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: colors.text.primary },
+  editBtn: { backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
+  editBtnText: { color: colors.surface, fontSize: 13, fontWeight: '600' },
+  editActions: { flexDirection: 'row', gap: spacing.sm },
+  cancelBtn: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm, borderWidth: 1, borderColor: colors.border },
+  cancelBtnText: { color: colors.text.secondary, fontSize: 13, fontWeight: '600' },
+  saveBtn: { backgroundColor: colors.accent, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
+  saveBtnDisabled: { backgroundColor: colors.gray[400] },
+  saveBtnText: { color: colors.surface, fontSize: 13, fontWeight: '600' },
+  field: { marginBottom: spacing.lg },
+  fieldLabel: { fontSize: 12, color: colors.text.secondary, marginBottom: 4, fontWeight: '500' },
+  fieldValue: { fontSize: 15, color: colors.text.primary },
+  fieldInput: { fontSize: 15, color: colors.text.primary, borderWidth: 1, borderColor: colors.border, borderRadius: borderRadius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: colors.background },
+  verifyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm },
+  tierText: { fontSize: 16, fontWeight: '700', marginTop: 4 },
+  verifyBtn: { backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
+  verifyBtnText: { color: colors.surface, fontSize: 13, fontWeight: '600' },
+  viewStatusBtn: { borderWidth: 1, borderColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
+  viewStatusBtnText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
+  verifyHint: { fontSize: 13, color: colors.text.secondary, lineHeight: 18, marginTop: spacing.sm },
+  dealsCount: { fontSize: 13, color: colors.text.secondary },
+  dealRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  dealTitle: { fontSize: 14, fontWeight: '600', color: colors.text.primary, marginBottom: 2 },
+  dealMeta: { fontSize: 12, color: colors.text.secondary },
+  dealStatusBadge: { paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: borderRadius.sm },
+  dealStatusText: { fontSize: 12, fontWeight: '700' },
+  moreDeals: { fontSize: 13, color: colors.text.secondary, textAlign: 'center', paddingTop: spacing.md },
+  emptyText: { fontSize: 14, color: colors.text.secondary, fontStyle: 'italic' },
+  logoutBtn: { backgroundColor: colors.error, paddingVertical: spacing.lg, borderRadius: borderRadius.md, alignItems: 'center' },
+  logoutBtnDisabled: { backgroundColor: colors.gray[400] },
+  logoutBtnText: { color: colors.surface, fontSize: 16, fontWeight: '700' },
 });
