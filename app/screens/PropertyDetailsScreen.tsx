@@ -268,13 +268,23 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
       <View style={styles.actionSection}>
         <TouchableOpacity 
           style={styles.rentButton}
-          onPress={() => navigation.navigate('RentNowInfo', { propertyId: property.id })}
+        onPress={() => navigation.navigate('DealSelection', {
+            propertyId: property.id,
+            propertyTitle: property.title,
+            propertyPrice: parseFloat(property.price),
+            sellerId: property.agent_id,
+          })}
         >
           <Text style={styles.rentButtonText}>Rent Now</Text>
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.buyButton}
-          onPress={() => navigation.navigate('BuyPropertyInfo', { propertyId: property.id })}
+        onPress={() => navigation.navigate('DealSelection', {
+            propertyId: property.id,
+            propertyTitle: property.title,
+            propertyPrice: parseFloat(property.price),
+            sellerId: property.agent_id,
+          })}
         >
           <Text style={styles.buyButtonText}>Buy Property</Text>
         </TouchableOpacity>
