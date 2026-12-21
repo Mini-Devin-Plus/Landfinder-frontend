@@ -2,10 +2,7 @@ import { io, Socket } from 'socket.io-client';
 import { Platform } from 'react-native';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'https://landfinder-api.fly.dev';
-// Socket.io runs on port 3002 locally, same host in production
-const SOCKET_URL = API_BASE.includes('localhost')
-  ? API_BASE.replace('3001', '3002')
-  : API_BASE;
+const SOCKET_URL = API_BASE;
 
 let socket: Socket | null = null;
 
