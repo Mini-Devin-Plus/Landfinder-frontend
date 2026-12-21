@@ -44,8 +44,8 @@ export default function PropertyVerificationScreen({ route, navigation }: Props)
 
       setSessionId(data.sessionId);
 
-      // Open Paystack payment URL
-      const url = data.paystackAuthUrl;
+      // Open Flutterwave payment URL
+      const url = data.paymentLink;
       const supported = await Linking.canOpenURL(url);
       if (supported) {
         await Linking.openURL(url);
@@ -61,14 +61,14 @@ export default function PropertyVerificationScreen({ route, navigation }: Props)
     }
   };
 
-  const handleConfirmPayment = async (paystackRef: string) => {
+  const handleConfirmPayment = async (txRef: string) => {
     setStage('processing');
     setError('');
     try {
       const token = await storage.getItem('sessionToken');
       const data = await api.post<any>('/kyc/property/confirm-payment', {
         sessionId,
-        paystackRef,
+        paystackRef: txRef,
       }, token || undefined);
 
       setSuccessMessage(data.message);
