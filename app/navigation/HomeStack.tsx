@@ -14,12 +14,12 @@ import KYCStatusScreen from '../screens/KYCStatusScreen';
 import PropertyVerificationScreen from '../screens/PropertyVerificationScreen';
 import DealStatusScreen from '../screens/DealStatusScreen';
 import { ChatListScreen } from '../screens/chat/ChatListScreen';
-import { ChatRoomScreen } from '../screens/chat/ChatRoomScreen';
+import SubmitReviewScreen from '../screens/SubmitReviewScreen';
 
 export type HomeStackParamList = {
   HomeMain: undefined;
   PropertyDetails: { property: Property; };
-  AgentProfile: { agentName?: string; trustLevel?: string; };
+  AgentProfile: { agentId: string; agentName?: string; trustLevel?: string; };
   RentNowInfo: undefined;
   BuyPropertyInfo: undefined;
   CreateProperty: undefined;
@@ -27,6 +27,7 @@ export type HomeStackParamList = {
   DealSelection: { propertyId: string; propertyTitle: string; propertyPrice: number; sellerId: string };
   DealStatus: { dealId: string };
   ChatRoom: { chatRoomId: string; chatType: string; roomTitle: string; propertyId?: string };
+  SubmitReview: { dealId: string; agentId: string; agentName: string };
   KYCConsent: undefined;
   KYCVerification: undefined;
   KYCStatus: undefined;
@@ -146,6 +147,9 @@ export default function HomeStack() {
       />
       <Stack.Screen name="ChatRoom" component={ChatRoomScreen}
         options={{ headerShown: false }}
+      />
+      <Stack.Screen name="SubmitReview" component={SubmitReviewScreen}
+        options={{ title: 'Leave a Review', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
       />
       <Stack.Screen name="KYCConsent" component={KYCConsentScreen}
         options={{ title: 'Identity Verification', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}

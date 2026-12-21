@@ -82,6 +82,7 @@ export default function DealStatusScreen({ navigation, route }: Props) {
   };
 
   const nextAction = getNextAction();
+  const canReview = status === 'COMPLETED' && isBuyer;
 
   if (loading) {
     return <View style={styles.centered}><ActivityIndicator size="large" color={colors.primary} /></View>;
@@ -191,6 +192,20 @@ export default function DealStatusScreen({ navigation, route }: Props) {
         </TouchableOpacity>
       )}
 
+      {/* Leave a Review — only for buyer after COMPLETED */}
+      {canReview && (
+        <TouchableOpacity
+          style={styles.reviewButton}
+          onPress={() => navigation.navigate('SubmitReview', {
+            dealId,
+            agentId: deal.seller_id,
+            agentName: deal.users_deals_seller_idTousers?.name || 'Agent',
+          })}
+        >
+          <Text style={styles.reviewButtonText}>⭐ Leave a Review</Text>
+        </TouchableOpacity>
+      )}
+
       <View style={{ height: spacing.xxxl }} />
     </ScrollView>
   );
@@ -233,4 +248,6 @@ const styles = StyleSheet.create({
   actionButtonText: { color: colors.surface, fontSize: 16, fontWeight: '700' },
   cancelButton: { marginHorizontal: spacing.xl, marginBottom: spacing.md, paddingVertical: spacing.md, alignItems: 'center' },
   cancelButtonText: { color: colors.error, fontSize: 14, fontWeight: '600' },
+  reviewButton: { margin: spacing.xl, marginTop: 0, backgroundColor: colors.secondary + '20', paddingVertical: spacing.lg, borderRadius: borderRadius.md, alignItems: 'center', borderWidth: 1, borderColor: colors.secondary },
+  reviewButtonText: { color: colors.secondary, fontSize: 15, fontWeight: '700' },
 });

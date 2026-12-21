@@ -1,43 +1,42 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import PropertyCard from '../components/PropertyCard';
-import { AgentService, PropertyService, ReviewService } from '@shared/services/MockServices';
-import { Agent, Property, Review } from '@shared/types/database';
+import React, { useState, useEffect, Platform } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { api } from '../services/api';
+import { NativeStorage } from '../services/storage.native';
+import { WebStorage } from '../services/storage.web';
 import { colors, borderRadius, spacing } from '../theme/colors';
 
+const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
+
 interface Props {
-  route?: {
-    params?: {
-      agentId?: string;
-      agentName?: string;
-      trustLevel?: string;
-    };
-  };
+  route?: { params?: { agentId?: string } };
   navigation: any;
 }
 
 export default function AgentProfileScreen({ route, navigation }: Props) {
-  const agentId = route?.params?.agentId || 'agent-1';
-  const [agent, setAgent] = useState<Agent | null>(null);
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const agentId = route?.params?.agentId;
+  const [agent, setAgent] = useState<any>(null);
+  const [properties, setProperties] = useState<any[]>([]);
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviewSummary, setReviewSummary] = useState({ averageRating: 0, totalReviews: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!agentId) { setLoading(false); return; }
     loadAgentData();
-  }, []);
+  }, [agentId]);
 
   const loadAgentData = async () => {
     try {
+      const token = await storage.getItem('sessionToken');
       const [agentData, propertiesData, reviewsData] = await Promise.all([
-        AgentService.getAgentById(agentId),
-        PropertyService.getPropertiesByAgent(agentId),
-        ReviewService.getReviewsByAgent(agentId)
+        api.get<any>(`/users/${agentId}`, token || undefined),
+        api.get<any>(`/properties?agentId=${agentId}`, token || undefined),
+        api.get<any>(`/reviews/agent/${agentId}`),
       ]);
-      
       setAgent(agentData);
-      setProperties(propertiesData);
-      setReviews(reviewsData);
+      setProperties(propertiesData?.properties || []);
+      setReviews(reviewsData?.reviews || []);
+      setReviewSummary(reviewsData?.summary || { averageRating: 0, totalReviews: 0 });
     } catch (error) {
       console.error('Error loading agent data:', error);
     } finally {
@@ -45,8 +44,8 @@ export default function AgentProfileScreen({ route, navigation }: Props) {
     }
   };
 
-  const getTrustBadgeColor = (level: string) => {
-    switch (level) {
+  const getTrustBadgeColor = (tier: string) => {
+    switch (tier) {
       case 'Gold': return colors.trust.gold;
       case 'Silver': return colors.trust.silver;
       case 'Bronze': return colors.trust.bronze;
@@ -54,313 +53,165 @@ export default function AgentProfileScreen({ route, navigation }: Props) {
     }
   };
 
-  const renderStars = (rating: number) => {
-    return '★'.repeat(Math.floor(rating)) + '☆'.repeat(5 - Math.floor(rating));
-  };
+  const renderStars = (rating: number) =>
+    '★'.repeat(Math.floor(rating)) + '☆'.repeat(5 - Math.floor(rating));
 
-  const handlePropertyPress = (property: Property) => {
-    navigation.navigate('PropertyDetails', { property });
-  };
-
-  if (loading || !agent) {
-    return (
-      <View style={styles.loadingContainer}>
-        <Text style={styles.loadingText}>Loading agent profile...</Text>
-      </View>
-    );
+  if (loading) {
+    return <View style={styles.centered}><ActivityIndicator size="large" color={colors.primary} /></View>;
   }
+
+  if (!agent) {
+    return <View style={styles.centered}><Text style={styles.errorText}>Agent not found</Text></View>;
+  }
+
+  const tier = agent.verification_tier || 'None';
 
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Agent Header */}
+      {/* Header */}
       <View style={styles.header}>
         <View style={styles.agentAvatar}>
-          <Text style={styles.agentInitial}>{agent.name.charAt(0)}</Text>
+          <Text style={styles.agentInitial}>{agent.name?.charAt(0) || '?'}</Text>
         </View>
         <Text style={styles.agentName}>{agent.name}</Text>
-        <Text style={styles.companyName}>{agent.officeAddress}</Text>
-        <View style={[styles.trustBadge, { backgroundColor: getTrustBadgeColor(agent.trustLevel) }]}>
-          <Text style={styles.trustText}>{agent.trustLevel} Agent</Text>
-        </View>
+        <Text style={styles.agentPhone}>{agent.phone}</Text>
+        {tier !== 'None' && (
+          <View style={[styles.trustBadge, { backgroundColor: getTrustBadgeColor(tier) }]}>
+            <Text style={styles.trustText}>{tier} Agent</Text>
+          </View>
+        )}
       </View>
 
-      {/* Verification Checklist */}
+      {/* Verification Status */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Verification Status</Text>
-        <View style={styles.verificationList}>
-          <View style={styles.verificationItem}>
-            <Text style={styles.checkmark}>{agent.verificationStatus === 'Verified' ? '✓' : '✗'}</Text>
-            <Text style={styles.verificationText}>Identity verified</Text>
-          </View>
-          <View style={styles.verificationItem}>
-            <Text style={styles.checkmark}>✓</Text>
-            <Text style={styles.verificationText}>Office address verified</Text>
-          </View>
-          <View style={styles.verificationItem}>
-            <Text style={styles.checkmark}>✓</Text>
-            <Text style={styles.verificationText}>CAC verified ({agent.cacNumber})</Text>
-          </View>
-          <View style={styles.verificationItem}>
-            <Text style={styles.checkmark}>✓</Text>
-            <Text style={styles.verificationText}>{agent.trustLevel} trust level achieved</Text>
-          </View>
+        <View style={styles.verificationItem}>
+          <Text style={[styles.checkmark, { color: agent.phone_verified ? colors.success : colors.error }]}>
+            {agent.phone_verified ? '✓' : '✗'}
+          </Text>
+          <Text style={styles.verificationText}>Phone verified</Text>
         </View>
+        <View style={styles.verificationItem}>
+          <Text style={[styles.checkmark, { color: agent.verification_status === 'Verified' ? colors.success : colors.error }]}>
+            {agent.verification_status === 'Verified' ? '✓' : '✗'}
+          </Text>
+          <Text style={styles.verificationText}>Identity verified</Text>
+        </View>
+        {tier !== 'None' && (
+          <View style={styles.verificationItem}>
+            <Text style={[styles.checkmark, { color: colors.success }]}>✓</Text>
+            <Text style={styles.verificationText}>{tier} trust level achieved</Text>
+          </View>
+        )}
       </View>
 
-      {/* Agent Stats */}
+      {/* Stats */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Agent Statistics</Text>
+        <Text style={styles.sectionTitle}>Statistics</Text>
         <View style={styles.statsGrid}>
           <View style={styles.statItem}>
-            <Text style={styles.statValue}>{agent.yearsActive}</Text>
-            <Text style={styles.statLabel}>Years Active</Text>
+            <Text style={styles.statValue}>{properties.length}</Text>
+            <Text style={styles.statLabel}>Listings</Text>
           </View>
           <View style={styles.statItem}>
-            <Text style={styles.statValue}>{agent.totalProperties}</Text>
-            <Text style={styles.statLabel}>Total Listings</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={styles.statValue}>{agent.averageRating.toFixed(1)}</Text>
+            <Text style={styles.statValue}>{reviewSummary.averageRating.toFixed(1)}</Text>
             <Text style={styles.statLabel}>Rating</Text>
+          </View>
+          <View style={styles.statItem}>
+            <Text style={styles.statValue}>{reviewSummary.totalReviews}</Text>
+            <Text style={styles.statLabel}>Reviews</Text>
           </View>
         </View>
       </View>
 
-      {/* Reviews Summary */}
+      {/* Reviews */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Reviews</Text>
-        <View style={styles.reviewsSummary}>
-          <Text style={styles.starsText}>{renderStars(agent.averageRating)}</Text>
-          <Text style={styles.reviewsCount}>{agent.averageRating.toFixed(1)} ({reviews.length} reviews)</Text>
-        </View>
-        
-        {/* Individual Reviews */}
-        {reviews.length > 0 && (
-          <View style={styles.reviewsList}>
+        {reviewSummary.totalReviews > 0 ? (
+          <>
+            <View style={styles.reviewsSummary}>
+              <Text style={styles.starsText}>{renderStars(reviewSummary.averageRating)}</Text>
+              <Text style={styles.reviewsCount}>
+                {reviewSummary.averageRating.toFixed(1)} ({reviewSummary.totalReviews} reviews)
+              </Text>
+            </View>
             {reviews.slice(0, 3).map((review) => (
               <View key={review.id} style={styles.reviewCard}>
                 <View style={styles.reviewHeader}>
                   <Text style={styles.reviewRating}>{renderStars(review.rating)}</Text>
-                  <Text style={styles.reviewDate}>{review.createdAt.toLocaleDateString()}</Text>
+                  <Text style={styles.reviewDate}>
+                    {review.createdAt ? new Date(review.createdAt).toLocaleDateString() : ''}
+                  </Text>
                 </View>
-                <Text style={styles.reviewComment}>{review.comment}</Text>
+                <Text style={styles.reviewerName}>{review.reviewerName}</Text>
+                {review.comment ? <Text style={styles.reviewComment}>{review.comment}</Text> : null}
               </View>
             ))}
-          </View>
-        )}
-      </View>
-
-      {/* About Agent */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>About Agent</Text>
-        <Text style={styles.bioText}>
-          Experienced real estate professional with {agent.yearsActive} years in the property market. 
-          Specializes in {agent.trustLevel.toLowerCase()} tier properties with a focus on verified listings.
-        </Text>
-        <View style={styles.trustExplanation}>
-          <Text style={styles.trustExplanationText}>
-            ✓ This agent has been verified by Landfinder and achieved {agent.trustLevel} trust level 
-            through our comprehensive verification process.
-          </Text>
-        </View>
-      </View>
-
-      {/* Agent Properties */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Properties by this agent ({properties.length})</Text>
-        {properties.length > 0 ? (
-          properties.map((property) => {
-            const adaptedProperty = {
-              id: property.id,
-              title: property.title,
-              location: property.location,
-              price: `₦${property.price.toLocaleString()}/${property.type === 'rent' ? 'year' : 'total'}`,
-              image: property.images[0] || 'https://via.placeholder.com/300x200',
-              verified: property.verifiedStatus === 'Verified',
-              agentTrustLevel: agent.trustLevel
-            };
-            return (
-              <PropertyCard
-                key={property.id}
-                property={adaptedProperty}
-                onPress={() => handlePropertyPress(property)}
-              />
-            );
-          })
+          </>
         ) : (
-          <Text style={styles.noPropertiesText}>No properties listed by this agent yet.</Text>
+          <Text style={styles.noDataText}>No reviews yet</Text>
         )}
       </View>
+
+      {/* Properties */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Properties ({properties.length})</Text>
+        {properties.length > 0 ? (
+          properties.map((property: any) => (
+            <TouchableOpacity
+              key={property.id}
+              style={styles.propertyRow}
+              onPress={() => navigation.navigate('PropertyDetails', { property })}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.propertyTitle}>{property.title}</Text>
+                <Text style={styles.propertyLocation}>{property.location}</Text>
+              </View>
+              <Text style={styles.propertyPrice}>₦{parseFloat(property.price).toLocaleString()}</Text>
+            </TouchableOpacity>
+          ))
+        ) : (
+          <Text style={styles.noDataText}>No properties listed</Text>
+        )}
+      </View>
+
+      <View style={{ height: spacing.xxxl }} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  loadingText: {
-    fontSize: 16,
-    color: colors.text.secondary,
-  },
-  header: {
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    paddingVertical: spacing.xxxl,
-    paddingHorizontal: spacing.xl,
-  },
-  agentAvatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  agentInitial: {
-    color: colors.surface,
-    fontSize: 32,
-    fontWeight: '600',
-  },
-  agentName: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.text.primary,
-    marginBottom: spacing.xs,
-  },
-  companyName: {
-    fontSize: 16,
-    color: colors.text.secondary,
-    marginBottom: spacing.lg,
-  },
-  trustBadge: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.md,
-  },
-  trustText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  section: {
-    backgroundColor: colors.surface,
-    marginTop: spacing.sm,
-    padding: spacing.xl,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.text.primary,
-    marginBottom: spacing.lg,
-  },
-  verificationList: {
-    gap: spacing.md,
-  },
-  verificationItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  checkmark: {
-    color: colors.success,
-    fontSize: 16,
-    marginRight: spacing.md,
-    fontWeight: '600',
-  },
-  verificationText: {
-    fontSize: 16,
-    color: colors.text.primary,
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  statItem: {
-    alignItems: 'center',
-  },
-  statValue: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.text.primary,
-    marginBottom: spacing.xs,
-  },
-  statLabel: {
-    fontSize: 14,
-    color: colors.text.secondary,
-  },
-  reviewsSummary: {
-    alignItems: 'center',
-  },
-  starsText: {
-    fontSize: 24,
-    color: colors.warning,
-    marginBottom: spacing.sm,
-  },
-  reviewsCount: {
-    fontSize: 16,
-    color: colors.text.secondary,
-  },
-  bioText: {
-    fontSize: 16,
-    color: colors.text.primary,
-    lineHeight: 24,
-    marginBottom: spacing.lg,
-  },
-  trustExplanation: {
-    backgroundColor: colors.gray[50],
-    padding: spacing.lg,
-    borderRadius: borderRadius.md,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.success,
-  },
-  trustExplanationText: {
-    fontSize: 14,
-    color: colors.text.primary,
-    lineHeight: 20,
-  },
-  reviewsList: {
-    marginTop: spacing.lg,
-  },
-  reviewCard: {
-    backgroundColor: colors.gray[50],
-    padding: spacing.md,
-    borderRadius: borderRadius.sm,
-    marginBottom: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-  },
-  reviewHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.xs,
-  },
-  reviewRating: {
-    fontSize: 14,
-    color: colors.warning,
-  },
-  reviewDate: {
-    fontSize: 12,
-    color: colors.text.secondary,
-  },
-  reviewComment: {
-    fontSize: 14,
-    color: colors.text.primary,
-    lineHeight: 20,
-  },
-  noPropertiesText: {
-    fontSize: 16,
-    color: colors.text.secondary,
-    textAlign: 'center',
-    paddingVertical: spacing.xl,
-    fontStyle: 'italic',
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  errorText: { color: colors.error, fontSize: 16 },
+  header: { backgroundColor: colors.surface, alignItems: 'center', paddingVertical: spacing.xxxl, paddingHorizontal: spacing.xl },
+  agentAvatar: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center', marginBottom: spacing.lg },
+  agentInitial: { color: colors.surface, fontSize: 32, fontWeight: '600' },
+  agentName: { fontSize: 24, fontWeight: '700', color: colors.text.primary, marginBottom: spacing.xs },
+  agentPhone: { fontSize: 15, color: colors.text.secondary, marginBottom: spacing.lg },
+  trustBadge: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: borderRadius.md },
+  trustText: { color: colors.surface, fontSize: 14, fontWeight: '600' },
+  section: { backgroundColor: colors.surface, marginTop: spacing.sm, padding: spacing.xl },
+  sectionTitle: { fontSize: 18, fontWeight: '600', color: colors.text.primary, marginBottom: spacing.lg },
+  verificationItem: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
+  checkmark: { fontSize: 16, marginRight: spacing.md, fontWeight: '600' },
+  verificationText: { fontSize: 15, color: colors.text.primary },
+  statsGrid: { flexDirection: 'row', justifyContent: 'space-around' },
+  statItem: { alignItems: 'center' },
+  statValue: { fontSize: 24, fontWeight: '700', color: colors.text.primary, marginBottom: spacing.xs },
+  statLabel: { fontSize: 14, color: colors.text.secondary },
+  reviewsSummary: { alignItems: 'center', marginBottom: spacing.lg },
+  starsText: { fontSize: 24, color: colors.warning, marginBottom: spacing.sm },
+  reviewsCount: { fontSize: 15, color: colors.text.secondary },
+  reviewCard: { backgroundColor: colors.gray[50], padding: spacing.md, borderRadius: borderRadius.sm, marginBottom: spacing.sm, borderWidth: 1, borderColor: colors.gray[200] },
+  reviewHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  reviewRating: { fontSize: 14, color: colors.warning },
+  reviewDate: { fontSize: 12, color: colors.text.secondary },
+  reviewerName: { fontSize: 13, fontWeight: '600', color: colors.text.primary, marginBottom: 4 },
+  reviewComment: { fontSize: 14, color: colors.text.primary, lineHeight: 20 },
+  propertyRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  propertyTitle: { fontSize: 15, fontWeight: '600', color: colors.text.primary },
+  propertyLocation: { fontSize: 13, color: colors.text.secondary, marginTop: 2 },
+  propertyPrice: { fontSize: 14, fontWeight: '700', color: colors.accent },
+  noDataText: { fontSize: 15, color: colors.text.secondary, textAlign: 'center', paddingVertical: spacing.lg, fontStyle: 'italic' },
 });
