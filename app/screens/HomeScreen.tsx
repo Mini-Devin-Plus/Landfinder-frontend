@@ -1,291 +1,251 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import PropertyCard from '../components/PropertyCard';
 import LandfinderLogo from '../components/LandfinderLogo';
 import { api } from '../services/api';
 import { useUser } from '../context/UserContext';
 import { RoleCapabilities } from '../utils/RoleCapabilities';
-import { useUser } from '../context/UserContext';
-import { useUser } from '../context/UserContext';
 import { colors, spacing, borderRadius } from '../theme/colors';
+
+type FilterType = 'all' | 'sale' | 'rent';
+
+const PRICE_PRESETS = [
+  { label: 'Any price', min: '', max: '' },
+  { label: '< ₦5M', min: '', max: '5000000' },
+  { label: '₦5M–20M', min: '5000000', max: '20000000' },
+  { label: '₦20M–100M', min: '20000000', max: '100000000' },
+  { label: '> ₦100M', min: '100000000', max: '' },
+];
 
 export default function HomeScreen() {
   const navigation = useNavigation<any>();
   const { user: currentUser } = useUser();
+
   const [properties, setProperties] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchText, setSearchText] = useState('');
+  const [filterType, setFilterType] = useState<FilterType>('all');
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [pricePreset, setPricePreset] = useState(0);
+  const [showPriceMenu, setShowPriceMenu] = useState(false);
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadData = async () => {
+  const loadProperties = useCallback(async (
+    search: string, type: FilterType, verified: boolean, preset: number
+  ) => {
+    setLoading(true);
     try {
-      const data = await api.get<any[]>('/properties');
-      setProperties(data);
-    } catch (error) {
-      console.error('Error loading properties:', error);
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (type !== 'all') params.set('type', type);
+      if (verified) params.set('verified', 'true');
+      const { min, max } = PRICE_PRESETS[preset];
+      if (min) params.set('minPrice', min);
+      if (max) params.set('maxPrice', max);
+      const query = params.toString();
+      const data = await api.get<any[]>(`/properties${query ? '?' + query : ''}`);
+      setProperties(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Error loading properties:', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const getAgentTrustLevel = (_agentId: string): string => 'Bronze';
+  useEffect(() => {
+    loadProperties(searchText, filterType, verifiedOnly, pricePreset);
+  }, [filterType, verifiedOnly, pricePreset]);
 
-  const handlePropertyPress = (property: Property) => {
-    navigation.navigate('PropertyDetails', { propertyId: property.id });
+  const handleSearchChange = (text: string) => {
+    setSearchText(text);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      loadProperties(text, filterType, verifiedOnly, pricePreset);
+    }, 400);
   };
 
   const handleAddProperty = () => {
-    if (!currentUser) {
-      Alert.alert('Error', 'Please log in to add properties');
-      return;
-    }
-
+    if (!currentUser) { Alert.alert('Error', 'Please log in to add properties'); return; }
     if (!RoleCapabilities.canListProperty(currentUser.role)) {
-      Alert.alert(
-        'Access Denied',
-        RoleCapabilities.getUnauthorizedMessage(currentUser.role, 'list_property')
-      );
+      Alert.alert('Access Denied', RoleCapabilities.getUnauthorizedMessage(currentUser.role, 'list_property'));
       return;
     }
-
     navigation.navigate('CreateProperty');
   };
 
+  const activeFiltersCount =
+    (filterType !== 'all' ? 1 : 0) + (verifiedOnly ? 1 : 0) + (pricePreset !== 0 ? 1 : 0);
+
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <LandfinderLogo size="small" variant="horizontal" />
-        <Text style={styles.greeting}>Good morning</Text>
-        <Text style={styles.subGreeting}>Find your perfect property</Text>
+        <Text style={styles.subtitle}>Find your perfect property</Text>
       </View>
-
-      {/* Location Selector */}
-      <TouchableOpacity style={styles.locationSelector}>
-        <Text style={styles.locationText}>📍 Nigeria</Text>
-        <Text style={styles.locationArrow}>▼</Text>
-      </TouchableOpacity>
 
       {/* Search Bar */}
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search properties, locations..."
-          placeholderTextColor={colors.gray[400]}
-        />
-      </View>
-
-      {/* Trust Indicators */}
-      <View style={styles.trustSection}>
-        <Text style={styles.trustTitle}>Why Choose Landfinder?</Text>
-        <View style={styles.trustIndicators}>
-          <View style={styles.trustItem}>
-            <Text style={styles.trustIcon}>🛡️</Text>
-            <Text style={styles.trustLabel}>Agents Verified</Text>
-          </View>
-          <View style={styles.trustItem}>
-            <Text style={styles.trustIcon}>💳</Text>
-            <Text style={styles.trustLabel}>Payments Protected</Text>
-          </View>
-          <View style={styles.trustItem}>
-            <Text style={styles.trustIcon}>✅</Text>
-            <Text style={styles.trustLabel}>No Fake Listings</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Properties Section */}
-      <View style={styles.propertiesSection}>
-        <View style={styles.propertiesHeader}>
-          <Text style={styles.sectionTitle}>Featured Properties</Text>
-          {currentUser && RoleCapabilities.canListProperty(currentUser.role) && (
-            <TouchableOpacity style={styles.addButton} onPress={handleAddProperty}>
-              <Text style={styles.addButtonText}>+ Add Property</Text>
+      <View style={styles.searchWrapper}>
+        <View style={styles.searchBox}>
+          <Text style={styles.searchIcon}>🔍</Text>
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search by title or location..."
+            placeholderTextColor={colors.gray[400]}
+            value={searchText}
+            onChangeText={handleSearchChange}
+            returnKeyType="search"
+            onSubmitEditing={() => loadProperties(searchText, filterType, verifiedOnly, pricePreset)}
+          />
+          {searchText.length > 0 && (
+            <TouchableOpacity onPress={() => { setSearchText(''); loadProperties('', filterType, verifiedOnly, pricePreset); }}>
+              <Text style={styles.clearBtn}>✕</Text>
             </TouchableOpacity>
           )}
         </View>
-        {loading ? (
-          <Text style={styles.loadingText}>Loading properties...</Text>
-        ) : properties.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>🏠</Text>
-            <Text style={styles.emptyTitle}>No properties yet</Text>
-            <Text style={styles.emptyText}>Properties will appear here once listed</Text>
-          </View>
-        ) : (
-          properties.map((property) => {
-            const adaptedProperty = {
-              id: property.id,
-              title: property.title,
-              location: property.location,
-              price: `₦${Number(property.price).toLocaleString()}/${property.type === 'rent' ? 'year' : 'total'}`,
-              image: (property.images && property.images[0]) || 'https://via.placeholder.com/300x200',
-              verified: property.verified_status === 'Verified',
-              agentTrustLevel: getAgentTrustLevel(property.agent_id)
-            };
-            return (
-              <PropertyCard
-                key={property.id}
-                property={adaptedProperty}
-                onPress={() => handlePropertyPress(property)}
-              />
-            );
-          })
+      </View>
+
+      {/* Filter chips */}
+      <View style={styles.filterBar}>
+        {(['all', 'sale', 'rent'] as FilterType[]).map(t => (
+          <TouchableOpacity
+            key={t}
+            style={[styles.chip, filterType === t && styles.chipActive]}
+            onPress={() => setFilterType(t)}
+          >
+            <Text style={[styles.chipText, filterType === t && styles.chipTextActive]}>
+              {t === 'all' ? 'All' : t === 'sale' ? 'For Sale' : 'For Rent'}
+            </Text>
+          </TouchableOpacity>
+        ))}
+        <TouchableOpacity
+          style={[styles.chip, verifiedOnly && styles.chipVerified]}
+          onPress={() => setVerifiedOnly(v => !v)}
+        >
+          <Text style={[styles.chipText, verifiedOnly && styles.chipTextActive]}>✓ Verified</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.chip, pricePreset !== 0 && styles.chipActive]}
+          onPress={() => setShowPriceMenu(v => !v)}
+        >
+          <Text style={[styles.chipText, pricePreset !== 0 && styles.chipTextActive]}>
+            {PRICE_PRESETS[pricePreset].label} ▾
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Price dropdown */}
+      {showPriceMenu && (
+        <View style={styles.priceMenu}>
+          {PRICE_PRESETS.map((p, i) => (
+            <TouchableOpacity
+              key={i}
+              style={[styles.priceOption, pricePreset === i && styles.priceOptionActive]}
+              onPress={() => { setPricePreset(i); setShowPriceMenu(false); }}
+            >
+              <Text style={[styles.priceOptionText, pricePreset === i && styles.priceOptionTextActive]}>
+                {p.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      {/* Results count row */}
+      <View style={styles.resultsRow}>
+        <Text style={styles.resultsCount}>
+          {loading ? 'Searching...' : `${properties.length} propert${properties.length === 1 ? 'y' : 'ies'}`}
+          {activeFiltersCount > 0 ? ` · ${activeFiltersCount} filter${activeFiltersCount > 1 ? 's' : ''}` : ''}
+        </Text>
+        {currentUser && RoleCapabilities.canListProperty(currentUser.role) && (
+          <TouchableOpacity style={styles.addButton} onPress={handleAddProperty}>
+            <Text style={styles.addButtonText}>+ Add Property</Text>
+          </TouchableOpacity>
         )}
       </View>
-    </ScrollView>
+
+      {/* List */}
+      {loading ? (
+        <View style={styles.centered}>
+          <Text style={styles.loadingText}>Loading properties...</Text>
+        </View>
+      ) : properties.length === 0 ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyIcon}>🏠</Text>
+          <Text style={styles.emptyTitle}>No properties found</Text>
+          <Text style={styles.emptyText}>
+            {searchText || activeFiltersCount > 0
+              ? 'Try adjusting your search or filters'
+              : 'Properties will appear here once listed'}
+          </Text>
+          {activeFiltersCount > 0 && (
+            <TouchableOpacity
+              style={styles.clearFiltersBtn}
+              onPress={() => { setFilterType('all'); setVerifiedOnly(false); setPricePreset(0); setSearchText(''); }}
+            >
+              <Text style={styles.clearFiltersBtnText}>Clear all filters</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      ) : (
+        <FlatList
+          data={properties}
+          keyExtractor={item => item.id}
+          renderItem={({ item }) => (
+            <PropertyCard
+              property={{
+                id: item.id,
+                title: item.title,
+                location: item.location,
+                price: `₦${Number(item.price).toLocaleString()}/${item.type === 'rent' ? 'year' : 'total'}`,
+                image: (item.images && item.images[0]) || 'https://via.placeholder.com/300x200',
+                verified: item.verified_status === 'Verified',
+                agentTrustLevel: item.users?.verification_tier || 'None',
+              }}
+              onPress={() => navigation.navigate('PropertyDetails', { propertyId: item.id })}
+            />
+          )}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: 60,
-    paddingBottom: spacing.xl,
-    alignItems: 'flex-start',
-    backgroundColor: colors.primary,
-  },
-  greeting: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: colors.surface,
-    marginBottom: 4,
-    marginTop: spacing.md,
-  },
-  subGreeting: {
-    fontSize: 16,
-    color: colors.gray[200],
-  },
-  locationSelector: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginHorizontal: spacing.xl,
-    marginTop: spacing.lg,
-    marginBottom: spacing.lg,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    elevation: 2,
-  },
-  locationText: {
-    fontSize: 16,
-    color: colors.text.primary,
-    fontWeight: '500',
-  },
-  locationArrow: {
-    fontSize: 12,
-    color: colors.text.secondary,
-  },
-  searchContainer: {
-    marginHorizontal: spacing.xl,
-    marginBottom: spacing.xxl,
-  },
-  searchInput: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 14,
-    borderRadius: borderRadius.md,
-    fontSize: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text.primary,
-    elevation: 2,
-  },
-  trustSection: {
-    marginHorizontal: spacing.xl,
-    marginBottom: spacing.xxxl,
-    padding: spacing.xl,
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    elevation: 2,
-  },
-  trustTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.primary,
-    marginBottom: spacing.lg,
-    textAlign: 'center',
-  },
-  trustIndicators: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  trustItem: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  trustIcon: {
-    fontSize: 24,
-    marginBottom: spacing.sm,
-  },
-  trustLabel: {
-    fontSize: 12,
-    color: colors.text.secondary,
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-  propertiesSection: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xl,
-  },
-  propertiesHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: colors.text.primary,
-  },
-  addButton: {
-    backgroundColor: colors.accent,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.sm,
-  },
-  addButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  loadingText: {
-    fontSize: 16,
-    color: colors.text.secondary,
-    textAlign: 'center',
-    paddingVertical: spacing.xl,
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: spacing.xxxl,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: spacing.lg,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.text.primary,
-    marginBottom: spacing.sm,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: colors.text.secondary,
-    textAlign: 'center',
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  header: { paddingHorizontal: spacing.xl, paddingTop: 56, paddingBottom: spacing.lg, backgroundColor: colors.primary },
+  subtitle: { fontSize: 15, color: colors.gray[200], marginTop: spacing.sm },
+  searchWrapper: { backgroundColor: colors.primary, paddingHorizontal: spacing.xl, paddingBottom: spacing.lg },
+  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: borderRadius.md, paddingHorizontal: spacing.lg, height: 46 },
+  searchIcon: { fontSize: 15, marginRight: spacing.sm },
+  searchInput: { flex: 1, fontSize: 15, color: colors.text.primary },
+  clearBtn: { fontSize: 14, color: colors.text.light, paddingLeft: spacing.sm },
+  filterBar: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  chip: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: borderRadius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipVerified: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { fontSize: 13, color: colors.text.secondary, fontWeight: '500' },
+  chipTextActive: { color: colors.surface, fontWeight: '600' },
+  priceMenu: { position: 'absolute', top: 195, right: spacing.lg, backgroundColor: colors.surface, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border, zIndex: 100, elevation: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 8 },
+  priceOption: { paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
+  priceOptionActive: { backgroundColor: colors.primary + '15' },
+  priceOptionText: { fontSize: 14, color: colors.text.primary },
+  priceOptionTextActive: { color: colors.primary, fontWeight: '700' },
+  resultsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
+  resultsCount: { fontSize: 13, color: colors.text.secondary, fontWeight: '500' },
+  addButton: { backgroundColor: colors.accent, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
+  addButtonText: { color: colors.surface, fontSize: 13, fontWeight: '600' },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { fontSize: 15, color: colors.text.secondary },
+  listContent: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl },
+  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxxl },
+  emptyIcon: { fontSize: 48, marginBottom: spacing.lg },
+  emptyTitle: { fontSize: 18, fontWeight: '600', color: colors.text.primary, marginBottom: spacing.sm },
+  emptyText: { fontSize: 14, color: colors.text.secondary, textAlign: 'center', lineHeight: 20 },
+  clearFiltersBtn: { marginTop: spacing.lg, paddingHorizontal: spacing.xl, paddingVertical: spacing.md, backgroundColor: colors.primary, borderRadius: borderRadius.md },
+  clearFiltersBtnText: { color: colors.surface, fontSize: 14, fontWeight: '600' },
 });

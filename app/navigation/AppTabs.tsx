@@ -1,19 +1,26 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import HomeStack from './HomeStack';
 import SavedScreen from '../screens/SavedScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
 import { ChatNavigator } from './ChatNavigator';
 import { CallNavigator } from './CallNavigator';
 import { colors, borderRadius, spacing } from '../theme/colors';
+import { getNotifications } from '../services/notificationService';
+import { NativeStorage } from '../services/storage.native';
+import { WebStorage } from '../services/storage.web';
+import { Platform } from 'react-native';
+
+const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
 export type AppTabsParamList = {
   Home: undefined;
   Chat: undefined;
   Calls: undefined;
-  Admin: undefined;
+  Notifications: undefined;
   Saved: undefined;
   Profile: undefined;
 };
@@ -50,6 +57,23 @@ function TabIcon({ focused, color, iconName, label }: TabIconProps) {
 }
 
 export default function AppTabs() {
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const token = await storage.getItem('sessionToken');
+        if (!token || cancelled) return;
+        const data = await getNotifications(token);
+        if (!cancelled) setUnreadCount(data.unreadCount);
+      } catch {}
+    };
+    poll();
+    const interval = setInterval(poll, 30000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, []);
+
   return (
     <Tab.Navigator
       screenOptions={{
@@ -105,18 +129,28 @@ export default function AppTabs() {
           ),
         }}
       />
-      <Tab.Screen 
-        name="Saved" 
+      <Tab.Screen
+        name="Notifications"
+        component={NotificationsScreen}
+        options={{
+          tabBarIcon: ({ focused, color, size }) => (
+            <View>
+              <TabIcon focused={focused} color={color} size={size} iconName="notifications" label="Alerts" />
+              {unreadCount > 0 && (
+                <View style={styles.badgeDot}>
+                  <Text style={styles.badgeDotText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+                </View>
+              )}
+            </View>
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Saved"
         component={SavedScreen}
         options={{
           tabBarIcon: ({ focused, color, size }) => (
-            <TabIcon 
-              focused={focused} 
-              color={color} 
-              size={size} 
-              iconName="heart" 
-              label="Saved" 
-            />
+            <TabIcon focused={focused} color={color} size={size} iconName="heart" label="Saved" />
           ),
         }}
       />
@@ -189,4 +223,6 @@ const styles = StyleSheet.create({
   tabLabelFocused: {
     fontWeight: '600',
   },
+  badgeDot: { position: 'absolute', top: 0, right: 0, backgroundColor: colors.error, borderRadius: 8, minWidth: 16, height: 16, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3 },
+  badgeDotText: { color: colors.surface, fontSize: 10, fontWeight: '700' },
 });

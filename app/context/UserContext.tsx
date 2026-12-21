@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import { NativeStorage } from '../services/storage.native';
 import { WebStorage } from '../services/storage.web';
 import { connectSocket, disconnectSocket } from '../services/chatService';
+import { registerPushToken } from '../services/notificationService';
 
 const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
@@ -31,6 +32,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
       if (token) {
         const data = await api.get<any>('/users/me', token);
         setUser(mapUser(data));
+        connectSocket(token);
+        registerPushToken(token);
       }
     } catch {
       await storage.removeItem('sessionToken');
@@ -44,7 +47,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
       const data = await api.post<any>('/auth/send-otp', { phone: phoneNumber });
       return { success: true, sessionId: data.sessionId };
     } catch (error) {
-      console.log('[API ERROR]', error instanceof Error ? error.message : error);
       return { success: false, error: error instanceof Error ? error.message : 'Failed to send OTP' };
     }
   };
@@ -55,7 +57,14 @@ export function UserProvider({ children }: { children: ReactNode }) {
       const data = await api.post<any>('/auth/verify-otp', { sessionId, otp });
       await storage.setItem('sessionToken', data.sessionToken);
       setUser(mapUser(data.user));
-      connectSocket(data.sessionToken); = async (
+      connectSocket(data.sessionToken);
+      registerPushToken(data.sessionToken);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const signupWithOTP = async (
     userData: Omit<User, 'id' | 'phoneVerified' | 'createdAt' | 'updatedAt'>,
     sessionId: string,
     otp: string
@@ -68,7 +77,15 @@ export function UserProvider({ children }: { children: ReactNode }) {
         userData: { name: userData.name, email: userData.email, role: userData.role }
       });
       await storage.setItem('sessionToken', data.sessionToken);
-      connectSocket(data.sessionToken); = async () => {
+      setUser(mapUser(data.user));
+      connectSocket(data.sessionToken);
+      registerPushToken(data.sessionToken);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const logout = async () => {
     setLoading(true);
     try {
       const token = await storage.getItem('sessionToken');
