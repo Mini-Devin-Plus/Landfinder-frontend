@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert, Image, Platform } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { api } from '../services/api';
 import { useUser } from '../context/UserContext';
 import { RoleCapabilities } from '../utils/RoleCapabilities';
 import { colors, spacing, borderRadius } from '../theme/colors';
-import { Platform } from 'react-native';
 import { NativeStorage } from '../services/storage.native';
 import { WebStorage } from '../services/storage.web';
 
@@ -17,6 +17,7 @@ type Props = {
 export default function CreatePropertyScreen({ navigation }: Props) {
   const { user: currentUser } = useUser();
   const [loading, setLoading] = useState(false);
+  const [images, setImages] = useState<string[]>([]);
   const [hasActiveSubscription, setHasActiveSubscription] = useState(false);
   const [checkingSubscription, setCheckingSubscription] = useState(true);
   const [formData, setFormData] = useState({
@@ -39,6 +40,39 @@ export default function CreatePropertyScreen({ navigation }: Props) {
     setCheckingSubscription(false);
   };
 
+  const pickImages = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission required', 'Please allow photo access to upload images.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: true,
+      quality: 0.7,
+      selectionLimit: 5,
+    });
+    if (!result.canceled) {
+      setImages(prev => [...prev, ...result.assets.map(a => a.uri)].slice(0, 5));
+    }
+  };
+
+  const uploadImages = async (token: string): Promise<string[]> => {
+    const urls: string[] = [];
+    for (const uri of images) {
+      const ext = uri.split('.').pop()?.toLowerCase() || 'jpg';
+      const contentType = ext === 'png' ? 'image/png' : 'image/jpeg';
+      const { url, publicUrl } = await api.post('/upload/presign', { contentType }, token) as any;
+      await fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: await (await fetch(uri)).blob(),
+      });
+      urls.push(publicUrl);
+    }
+    return urls;
+  };
+
   const handleSubmit = async () => {
     if (!currentUser) {
       Alert.alert('Error', 'Please log in to create a property listing');
@@ -51,6 +85,7 @@ export default function CreatePropertyScreen({ navigation }: Props) {
     setLoading(true);
     try {
       const token = await storage.getItem('sessionToken') || undefined;
+      const imageUrls = images.length > 0 ? await uploadImages(token!) : [];
       await api.post('/properties', {
         title: formData.title,
         price: formData.price,
@@ -60,6 +95,7 @@ export default function CreatePropertyScreen({ navigation }: Props) {
         bedrooms: formData.bedrooms || '0',
         bathrooms: formData.bathrooms || '0',
         description: formData.description,
+        images: imageUrls,
       }, token);
       Alert.alert('Success', 'Property listing submitted for review!',
         [{ text: 'OK', onPress: () => navigation.goBack() }]
@@ -241,6 +277,25 @@ export default function CreatePropertyScreen({ navigation }: Props) {
         </View>
 
         <View style={styles.inputGroup}>
+          <Text style={styles.label}>Photos (up to 5)</Text>
+          <TouchableOpacity style={styles.imagePicker} onPress={pickImages} disabled={loading}>
+            <Text style={styles.imagePickerText}>📷 {images.length > 0 ? `${images.length} photo(s) selected` : 'Add Photos'}</Text>
+          </TouchableOpacity>
+          {images.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.imageRow}>
+              {images.map((uri, i) => (
+                <View key={i} style={styles.imageThumbWrap}>
+                  <Image source={{ uri }} style={styles.imageThumb} />
+                  <TouchableOpacity style={styles.removeImg} onPress={() => setImages(prev => prev.filter((_, j) => j !== i))}>
+                    <Text style={styles.removeImgText}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+
+        <View style={styles.inputGroup}>
           <Text style={styles.label}>Description</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
@@ -404,5 +459,46 @@ const styles = StyleSheet.create({
     color: colors.surface,
     fontSize: 16,
     fontWeight: '600',
+  },
+  imagePicker: {
+    borderWidth: 1,
+    borderColor: colors.gray[300],
+    borderRadius: borderRadius.sm,
+    borderStyle: 'dashed',
+    paddingVertical: spacing.lg,
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+  },
+  imagePickerText: {
+    fontSize: 15,
+    color: colors.text.secondary,
+  },
+  imageRow: {
+    marginTop: spacing.sm,
+  },
+  imageThumbWrap: {
+    marginRight: spacing.sm,
+    position: 'relative',
+  },
+  imageThumb: {
+    width: 80,
+    height: 80,
+    borderRadius: borderRadius.sm,
+  },
+  removeImg: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    backgroundColor: colors.error,
+    borderRadius: 10,
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeImgText: {
+    color: colors.surface,
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

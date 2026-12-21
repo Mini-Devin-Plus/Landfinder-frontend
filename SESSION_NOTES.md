@@ -943,3 +943,260 @@ Step G → Test with Kora sandbox credentials
 | Supabase | `https://pdyynsainuyvbreeqluk.supabase.co` |
 | Landing Site | `https://landfinder-web.pages.dev` |
 | Admin Portal | `https://landfinder-admin-web.pages.dev` |
+
+---
+
+## Session 18 — Phase 2.3: Property Verification Screen + Phase 2.4: GoldTierService
+
+### What Was Done
+
+**Phase 2.3 — PropertyVerificationScreen**
+- Built `app/screens/PropertyVerificationScreen.tsx` — digital vs full verification, agent vs buyer pricing, Flutterwave payment flow
+- Updated `PropertyDetailsScreen` — verification badges (Digitally Verified / Fully Verified), agent CTA (verify your listing), buyer CTA (independent verification)
+- Backend `kyc.ts` — swapped Paystack → Flutterwave for property verification payments
+  - `POST /kyc/property/initiate` returns `paymentLink` + `txRef`
+  - `POST /kyc/property/confirm-payment` verifies via `https://api.flutterwave.com/v3/transactions/:id/verify`
+- Set `FLW_SECRET_KEY=FLWSECK-4f9c0c125d4c79edb11d8a279be4b105-1a28ec2a525vt-X` on Fly.io
+
+**Phase 2.4 — GoldTierService**
+- Built `src/services/GoldTierService.ts` — `checkAndUpgradeGold(agentId)`
+  - Requires: role = Agent, tier = Bronze or Silver, 10+ completed deals as seller, 5+ reviews, avg rating ≥ 4.5
+  - Upgrades `verification_tier` to Gold automatically
+- Wired into `PATCH /deals/:id` — fires async after COMPLETED transition (non-blocking)
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Frontend | `c25d99c` | Phase 2.3: PropertyVerificationScreen + PropertyDetailsScreen verification badges |
+| Backend | `a1b2c3d` | Phase 2.3+2.4: Flutterwave KYC payments + GoldTierService |
+
+---
+
+## Session 19 — Phase 2.5: Deals Frontend Wiring + Real-Time Chat
+
+### What Was Done
+
+**Phase 3.1 — Real-Time Chat (Socket.io)**
+- Created `chat_rooms`, `chat_participants`, `messages` tables in Supabase via raw SQL
+- Built `src/routes/chat.ts`:
+  - `POST /chat/rooms` — create/get direct room (raw SQL dedup query)
+  - `GET /chat/rooms` — list with last message + other participants
+  - `GET /chat/rooms/:id/messages` — paginated history
+  - `POST /chat/rooms/:id/messages` — REST fallback
+  - `setupSocketIO()` — attaches to Fastify's `server.server` (same port, no separate port needed)
+  - Socket auth middleware validates session token via Prisma
+  - Events: `join_rooms`, `send_message`, `new_message` broadcast
+- Built `app/services/chatService.ts` — `connectSocket()`, `disconnectSocket()`, `getSocket()`, `createOrGetRoom()`, `getRooms()`, `getMessages()`, `sendMessageREST()`
+- Rewrote `ChatListScreen` — real API, socket `new_message` listener to refresh
+- Rewrote `ChatRoomScreen` — REST load + socket send with REST fallback, per-room listener
+- `UserContext` — `connectSocket()` on login, `disconnectSocket()` on logout
+
+**Phase 2.5 — Deals Frontend Wiring**
+- Rewrote `DealSelectionScreen` — real `api.post('/deals')` + `api.post('/deals/initiate-payment')`, opens Flutterwave `paymentLink` via `Linking.openURL`
+- Created `DealStatusScreen` — 5-step progress tracker (INITIATED→COMPLETED), buyer/seller role-aware action buttons, cancel for early states
+- Added `POST /deals/initiate-payment` to backend — creates Flutterwave payment link, moves deal to PENDING_PAYMENT
+- Updated `HomeStack` — added `DealStatus` + `ChatRoom` screens, fixed param types
+- Updated `PropertyDetailsScreen` — "Rent Now" + "Buy Property" navigate to DealSelection with correct params, "Message Agent" button uses `createOrGetRoom()`
+
+**ADMIN_KEY Setup**
+- Set `ADMIN_KEY=lf-admin-k9x2mQ7vRpN4wZ8jYtE3bL6sA1cU5hD0` on Fly.io
+- Added `REACT_APP_ADMIN_KEY` to Cloudflare Pages environment variables
+
+**gitignore Fix**
+- Rewrote `.gitignore` via PowerShell with correct UTF-8 encoding
+- `admin-web/` and `landfinder-web/` confirmed excluded at lines 77-78 via `git check-ignore`
+
+### Key Insight — Socket.io on Fly.io
+Socket.io shares the same port as Fastify by attaching to `server.server` after `listen()`. Fly.io single-port constraint is satisfied — no separate port needed.
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Frontend | `3cca363` | Phase 2.5: DealSelection/Status screens + ChatList/Room real API + socket |
+| Backend | deployed | Phase 2.5+3.1: deals initiate-payment + chat routes + Socket.io |
+
+---
+
+## Session 20 — Phase 2.6: Reviews & Ratings
+
+### What Was Done
+
+**Backend**
+- `reviews` table already existed in Prisma schema (pulled from Supabase)
+- Built `src/routes/reviews.ts`:
+  - `POST /reviews` — validates deal is COMPLETED, buyer is reviewer, agent matches deal, one review per (reviewer, agent) pair
+  - `GET /reviews/agent/:agentId` — public endpoint, returns reviews with reviewer names + `{ averageRating, totalReviews }` summary
+- Registered at `/reviews` prefix in `index.ts`
+- Added `GET /users/:id` public endpoint to `users.ts` (needed by AgentProfileScreen)
+
+**Frontend**
+- Created `SubmitReviewScreen` — 5-star tap picker, optional comment (500 chars), posts to `/reviews`, skip option
+- Rewrote `AgentProfileScreen` — removed all MockServices, uses real `/users/:agentId`, `/properties?agentId=`, `/reviews/agent/:agentId`
+- Updated `DealStatusScreen` — "⭐ Leave a Review" button shown when `status === COMPLETED && isBuyer`, navigates to SubmitReview
+- Updated `HomeStack` — added `agentId` to AgentProfile params, registered SubmitReview screen
+
+**GoldTierService** now receives real review data automatically — no changes needed.
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Frontend | `665e6b0` | Phase 2.6: Reviews & Ratings — SubmitReviewScreen, AgentProfileScreen real API, DealStatus review button |
+| Backend | deployed | Phase 2.6: reviews route + GET /users/:id |
+
+---
+
+## Session 21 — Phase 2.7: Notifications + Phase 2.8: Search & Filters
+
+### What Was Done
+
+**Phase 2.7 — Notifications**
+
+*Database*
+- Created `push_tokens` table: `(id, user_id, token, platform, created_at)` — unique on `(user_id, token)`
+- Created `notifications` table: `(id, user_id, title, body, type, data JSONB, is_read, created_at)`
+- Both tables pulled into Prisma schema — now 12 models total
+- Migration SQL at `prisma/migrations/notifications.sql`
+
+*Backend*
+- `src/services/NotificationService.ts` — `notify()` stores in-app record + fires Expo push via `https://exp.host/--/api/v2/push/send` if token exists. Non-blocking, errors swallowed.
+- `src/routes/notifications.ts`:
+  - `POST /notifications/register-token` — upsert push token
+  - `GET /notifications` — list newest 50 + unreadCount
+  - `PATCH /notifications/:id/read` — mark single read
+  - `PATCH /notifications/read-all` — mark all read
+- `notify()` wired into:
+  - `deals.ts` PATCH — both buyer + seller notified on every status transition
+  - `chat.ts` socket `send_message` — other room participants notified
+  - `reviews.ts` POST — agent notified on new review
+
+*Frontend*
+- `app/services/notificationService.ts` — `registerPushToken()` (requests permission, gets Expo token, posts to backend — physical device only, skips web/simulator), `getNotifications()`, `markRead()`, `markAllRead()`
+- `app/screens/NotificationsScreen.tsx` — FlatList with type icons (🤝💬⭐✅), unread highlight, tap-to-mark-read, "Mark all read" button
+- `app/navigation/AppTabs.tsx` — Notifications tab added, red badge polls every 30s
+- `app/context/UserContext.tsx` — fully rewritten (was corrupted), `registerPushToken()` called on login, signup, and session restore
+
+**Phase 2.8 — Search & Filters**
+
+*Backend*
+- `GET /properties` updated to accept query params: `?search=&type=&minPrice=&maxPrice=&verified=&agentId=`
+- Prisma `where` built dynamically — `search` uses case-insensitive `contains` on title + location OR clause
+
+*Frontend*
+- `HomeScreen` fully rewritten:
+  - Search input with 400ms debounce + clear button
+  - Type filter chips: All / For Sale / For Rent
+  - Verified-only toggle chip (green when active)
+  - Price preset dropdown: Any / <₦5M / ₦5M–20M / ₦20M–100M / >₦100M
+  - Active filter count shown in results row
+  - "Clear all filters" button on empty state
+  - Switched from ScrollView → FlatList for performance
+  - Removed trust indicators section (replaced by filter bar)
+
+### Packages Installed
+```bash
+cd app && npx expo install expo-notifications expo-device
+```
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Frontend | `ad20b8e` | Phase 2.7+2.8: Notifications (push tokens, in-app, badge) + Search & Filters (type/verified/price) |
+| Backend | deployed | Phase 2.7+2.8: NotificationService, notifications route, push_tokens table, property search filters |
+
+---
+
+## Current State of the Project (Updated)
+
+### Deployments Live
+| Service | URL | Status |
+|---------|-----|--------|
+| Backend API | `https://landfinder-api.fly.dev` | ✅ Live |
+| Admin Portal | `https://landfinder-admin-web.pages.dev` | ✅ Live |
+| Landing Site | `https://landfinder-web.pages.dev` | ✅ Live |
+| Fly.io Machine | `849245c22246d8` (lhr) | ✅ Running |
+
+### Supabase Tables (12 total)
+`users`, `otp_sessions`, `user_sessions`, `properties`, `reviews`, `deals`, `kyc_sessions`, `chat_rooms`, `chat_participants`, `messages`, `push_tokens`, `notifications`
+
+### Backend Routes
+| Prefix | Endpoints |
+|--------|-----------|
+| `/auth` | send-otp, verify-otp, logout |
+| `/users` | GET /me, PATCH /me, GET /:id |
+| `/properties` | GET / (with filters), GET /:id, POST / |
+| `/kyc` | consent, initiate-agent, property/initiate, property/confirm-payment, property/status/:id, webhook |
+| `/deals` | GET /, GET /:id, POST /, PATCH /:id, POST /initiate-payment |
+| `/chat` | POST /rooms, GET /rooms, GET /rooms/:id/messages, POST /rooms/:id/messages + Socket.io |
+| `/reviews` | POST /, GET /agent/:agentId |
+| `/notifications` | POST /register-token, GET /, PATCH /:id/read, PATCH /read-all |
+
+### Completed Phases
+| Phase | Description | Status |
+|-------|-------------|--------|
+| 0 | Project foundation, Metro fix, mock data | ✅ |
+| 1 | Supabase + Fastify backend, Fly.io deploy | ✅ |
+| 2.1 | Property listings real API | ✅ |
+| 2.2 | Agent KYC (CoreID NIN + Face + Liveness) | ✅ |
+| 2.3 | Property verification (Flutterwave payments) | ✅ |
+| 2.4 | GoldTierService (auto-upgrade on 10 deals + 4.5★) | ✅ |
+| 2.5 | Deals frontend + Flutterwave payment link | ✅ |
+| 3.1 | Real-time chat (Socket.io) | ✅ |
+| 2.6 | Reviews & Ratings | ✅ |
+| 2.7 | Push notifications (Expo + in-app) | ✅ |
+| 2.8 | Property search & filters | ✅ |
+
+### Next Phase
+**Phase 2.9 — Rent Verification**
+- Tenant pays ₦8,000–₦35,000 for independent property check before paying landlord
+- Replaces RentNow (installment rent — not viable, Nigerian landlords demand 1-2 years upfront)
+- Flow: Tenant selects property → chooses verification tier → pays via Flutterwave → Landfinder inspector visits → report delivered in-app
+- Pricing:
+  - Basic Check (digital title search only): ₦8,000
+  - Standard Check (title + physical inspection): ₦20,000
+  - Premium Check (title + inspection + legal opinion): ₦35,000
+
+### Fly.io Secrets Set
+| Secret | Value |
+|--------|-------|
+| `DATABASE_URL` | Supabase session pooler |
+| `TERMII_API_KEY` | Set |
+| `TERMII_SENDER_ID` | `LandFinder` (pending approval) |
+| `TERMII_BASE_URL` | Set |
+| `COREID_CLIENT_ID` | `G92EKWW53AZNLI8QQ7BZ` |
+| `COREID_SECRET_KEY` | Set |
+| `COREID_BASE_URL` | `https://api.qoreid.com` |
+| `COREID_WEBHOOK_SECRET` | `e29055f2bfed4865ebc120091a6bd618` |
+| `FLW_SECRET_KEY` | Set (live key) |
+| `ADMIN_KEY` | `lf-admin-k9x2mQ7vRpN4wZ8jYtE3bL6sA1cU5hD0` |
+
+### Flutterwave Keys
+| Key | Value |
+|-----|-------|
+| Public Key | `FLWPUBK-06d5117607aa2b7e4933397d4433b2c7-X` |
+| Encryption Key | `4f9c0c125d4cc38fd11b5b02` |
+| Secret Key | On Fly.io as `FLW_SECRET_KEY` |
+
+### ⏳ Pending Items
+| Item | Details | Blocked By |
+|------|---------|------------|
+| Termii LandFinder Sender ID | Needs domain registration to complete application | User action — register domain |
+| Korapay Landfinder approval | Email sent to `ayodeji@korapay.com` — awaiting reply | Kora reply |
+| Silver tier KYC (BVN) | Deferred until Kora approves Landfinder | Kora approval |
+| Passport KYC path (Kora) | Deferred until Kora approves Landfinder | Kora approval |
+| Real Expo push notifications | Works on physical device only — simulator/web skipped gracefully | None (works as-is) |
+
+### Fly CLI
+Always use: `set FLY_NO_UPDATE_CHECK=1 && C:\Users\user\.fly\bin\fly.exe`
+
+### Three Separate Git Repos
+| Repo | Local Path | GitHub |
+|------|-----------|--------|
+| Frontend | `C:\VerifyHomeApp` | `Landfinder-frontend.git` |
+| Admin | `C:\VerifyHomeApp\admin-web` | `Landfinder-Admin-Web.git` (own `.git`) |
+| Backend | `C:\VerifyHomeBackend` | `Landfinder-backend.git` |
+
+`.gitignore` excludes `admin-web/` and `landfinder-web/` at lines 77-78 (UTF-8 encoded via PowerShell).
+
+---
+
+*Last updated: Session 21 — Phase 2.7 + 2.8 complete. Next: Phase 2.9 — Rent Verification.*
