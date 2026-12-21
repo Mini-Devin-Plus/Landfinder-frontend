@@ -1,9 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Platform } from 'react-native';
 import { api } from '../services/api';
 import { useUser } from '../context/UserContext';
-import { Platform } from 'react-native';
 import { colors, borderRadius, spacing } from '../theme/colors';
+import { createOrGetRoom } from '../services/chatService';
+import { NativeStorage } from '../services/storage.native';
+import { WebStorage } from '../services/storage.web';
+
+const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
 interface Props {
   route: {
@@ -21,6 +25,27 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
   const [agent, setAgent] = useState<any | null>(null);
   const [reviews, setReviews] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [startingChat, setStartingChat] = useState(false);
+
+  const handleMessageAgent = async () => {
+    if (!agent || !user) return;
+    setStartingChat(true);
+    try {
+      const token = await storage.getItem('sessionToken');
+      if (!token) return;
+      const { roomId } = await createOrGetRoom(token, agent.id, property?.id);
+      navigation.navigate('ChatRoom', {
+        chatRoomId: roomId,
+        chatType: 'direct',
+        roomTitle: `${agent.name} — ${property?.title}`,
+        propertyId: property?.id,
+      });
+    } catch (err: any) {
+      console.error('[CHAT] Failed to start chat:', err.message);
+    } finally {
+      setStartingChat(false);
+    }
+  };
 
   useEffect(() => {
     loadPropertyDetails();
@@ -224,6 +249,21 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
         )}
       </View>
 
+      {/* Message Agent Button */}
+      {!isOwner && agent && user && (
+        <View style={styles.messageSection}>
+          <TouchableOpacity
+            style={styles.messageButton}
+            onPress={handleMessageAgent}
+            disabled={startingChat}
+          >
+            <Text style={styles.messageButtonText}>
+              {startingChat ? 'Opening chat...' : `💬 Message ${agent.name}`}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* Action Buttons */}
       <View style={styles.actionSection}>
         <TouchableOpacity 
@@ -420,6 +460,22 @@ const styles = StyleSheet.create({
   verifiedAgentText: {
     color: colors.surface,
     fontSize: 12,
+    fontWeight: '600',
+  },
+  messageSection: {
+    backgroundColor: colors.surface,
+    marginTop: spacing.sm,
+    padding: spacing.xl,
+  },
+  messageButton: {
+    backgroundColor: colors.accent,
+    paddingVertical: spacing.lg,
+    borderRadius: borderRadius.md,
+    alignItems: 'center',
+  },
+  messageButtonText: {
+    color: colors.surface,
+    fontSize: 16,
     fontWeight: '600',
   },
   actionSection: {

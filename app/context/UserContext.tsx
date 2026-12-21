@@ -4,6 +4,7 @@ import { User } from '@shared/types/database';
 import { api } from '../services/api';
 import { NativeStorage } from '../services/storage.native';
 import { WebStorage } from '../services/storage.web';
+import { connectSocket, disconnectSocket } from '../services/chatService';
 
 const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
@@ -54,12 +55,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       const data = await api.post<any>('/auth/verify-otp', { sessionId, otp });
       await storage.setItem('sessionToken', data.sessionToken);
       setUser(mapUser(data.user));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const signupWithOTP = async (
+      connectSocket(data.sessionToken); = async (
     userData: Omit<User, 'id' | 'phoneVerified' | 'createdAt' | 'updatedAt'>,
     sessionId: string,
     otp: string
@@ -72,18 +68,13 @@ export function UserProvider({ children }: { children: ReactNode }) {
         userData: { name: userData.name, email: userData.email, role: userData.role }
       });
       await storage.setItem('sessionToken', data.sessionToken);
-      setUser(mapUser(data.user));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const logout = async () => {
+      connectSocket(data.sessionToken); = async () => {
     setLoading(true);
     try {
       const token = await storage.getItem('sessionToken');
       if (token) await api.post('/auth/logout', {}, token).catch(() => {});
       await storage.removeItem('sessionToken');
+      disconnectSocket();
       setUser(null);
     } finally {
       setLoading(false);

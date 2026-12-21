@@ -1,120 +1,93 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet } from 'react-native';
-import { ChatRoomWithParticipants } from '../../types/chat';
-import { ChatService, ChatRealtimeService } from '@shared/services/MockServices';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import { useUser } from '../../context/UserContext';
-import { FeatureFlagService } from '@shared/services/FeatureFlagService';
-import { MVPComplianceNotice } from '../../components/mvp/MVPComplianceNotice';
+import { getRooms, connectSocket, getSocket } from '../../services/chatService';
+import { NativeStorage } from '../../services/storage.native';
+import { WebStorage } from '../../services/storage.web';
+import { colors, spacing, borderRadius } from '../../theme/colors';
 
-interface ChatListScreenProps {
-  navigation: any;
-}
+const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
-export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) => {
+interface Props { navigation: any; }
+
+export const ChatListScreen: React.FC<Props> = ({ navigation }) => {
   const { user } = useUser();
-  const [chats, setChats] = useState<ChatRoomWithParticipants[]>([]);
+  const [rooms, setRooms] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [realtimeSubscriptionId, setRealtimeSubscriptionId] = useState<string>('');
-  const [showComplianceNotice, setShowComplianceNotice] = useState(true);
+  const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (user) {
-      loadChats();
-      setupRealtimeSubscription();
-    }
-
-    return () => {
-      if (realtimeSubscriptionId) {
-        ChatRealtimeService.unsubscribe(realtimeSubscriptionId);
-      }
-    };
-  }, [user]);
-
-  const loadChats = async () => {
-    if (!user) return;
-    
-    // Check if chat is enabled
-    const featureCheck = FeatureFlagService.validateFeatureAccess('chat');
-    if (!featureCheck.allowed) {
-      console.warn('Chat disabled:', featureCheck.reason);
-      return;
-    }
-    
+  const loadRooms = useCallback(async () => {
     try {
-      setLoading(true);
-      const userChats = await ChatService.fetchUserChats(user.id);
-      setChats(userChats);
-    } catch (error) {
-      console.error('Failed to load chats:', error);
+      const token = await storage.getItem('sessionToken');
+      if (!token) return;
+      const data = await getRooms(token);
+      setRooms(data.rooms || []);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load chats');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const setupRealtimeSubscription = () => {
+  useEffect(() => {
     if (!user) return;
+    loadRooms();
 
-    const subscriptionId = ChatRealtimeService.subscribeToUserChats(
-      user.id,
-      (chatUpdate) => {
-        console.log('Chat list update:', chatUpdate);
-        loadChats(); // Reload chats on update
-      }
-    );
-    
-    setRealtimeSubscriptionId(subscriptionId);
+    // Listen for new messages to refresh room list
+    const sock = getSocket();
+    if (sock) {
+      sock.on('new_message', () => loadRooms());
+      return () => { sock.off('new_message'); };
+    }
+  }, [user, loadRooms]);
+
+  const getRoomTitle = (room: any) => {
+    if (room.type === 'group') return room.name || 'Group Chat';
+    const other = room.other_participants?.[0];
+    return other ? `${other.name} (${other.role})` : 'Chat';
   };
 
-  const navigateToChat = (chatRoom: ChatRoomWithParticipants) => {
-    navigation.navigate('ChatRoom', { 
-      chatRoomId: chatRoom.id,
-      chatType: chatRoom.type,
-      isPropertyLinked: chatRoom.isPropertyLinked
-    });
+  const formatTime = (dateStr: string) => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) {
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
   };
 
-  const navigateToCreateGroup = () => {
-    navigation.navigate('CreateGroupChat');
-  };
-
-  const renderChatItem = ({ item }: { item: ChatRoomWithParticipants }) => {
-    const otherParticipants = item.participants?.filter(p => p.userId !== user?.id) || [];
-    const chatTitle = item.type === 'direct' 
-      ? `${otherParticipants[0]?.roleAtJoin || 'User'}` 
-      : item.metadata?.name || 'Group Chat';
-
-    return (
-      <TouchableOpacity 
-        style={styles.chatItem} 
-        onPress={() => navigateToChat(item)}
-      >
-        <View style={styles.chatInfo}>
-          <Text style={styles.chatTitle}>{chatTitle}</Text>
-          <Text style={styles.chatSubtitle}>
-            {item.type === 'group' && `${otherParticipants.length + 1} participants • `}
-            {item.isPropertyLinked && 'Property Chat • '}
-            {item.dealId && 'Deal Chat • '}
-            {item.lastMessageAt?.toLocaleDateString()}
-          </Text>
-          {item.lastMessage && (
-            <Text style={styles.lastMessage} numberOfLines={1}>
-              {item.lastMessage.body}
-            </Text>
-          )}
+  const renderRoom = ({ item }: { item: any }) => (
+    <TouchableOpacity
+      style={styles.roomItem}
+      onPress={() => navigation.navigate('ChatRoom', {
+        chatRoomId: item.id,
+        chatType: item.type,
+        roomTitle: getRoomTitle(item),
+        propertyId: item.property_id,
+      })}
+    >
+      <View style={styles.avatar}>
+        <Text style={styles.avatarText}>
+          {item.type === 'group' ? '👥' : getRoomTitle(item).charAt(0).toUpperCase()}
+        </Text>
+      </View>
+      <View style={styles.roomInfo}>
+        <View style={styles.roomHeader}>
+          <Text style={styles.roomTitle} numberOfLines={1}>{getRoomTitle(item)}</Text>
+          <Text style={styles.roomTime}>{formatTime(item.last_message?.created_at || item.updated_at)}</Text>
         </View>
-        <View style={styles.chatMeta}>
-          <Text style={styles.chatType}>
-            {item.type === 'direct' ? '💬' : '👥'}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+        <Text style={styles.lastMessage} numberOfLines={1}>
+          {item.last_message?.body || 'No messages yet'}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
 
   if (loading) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.loadingText}>Loading chats...</Text>
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -122,36 +95,28 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Chats</Text>
-        <TouchableOpacity 
-          style={styles.createGroupButton}
-          onPress={navigateToCreateGroup}
-        >
-          <Text style={styles.createGroupText}>+ Group</Text>
-        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Messages</Text>
       </View>
 
-      {/* MVP Compliance Notice */}
-      {showComplianceNotice && (
-        <MVPComplianceNotice 
-          type="admin_moderation" 
-          onDismiss={() => setShowComplianceNotice(false)}
-        />
-      )}
-
-      {chats.length === 0 ? (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyText}>No chats yet</Text>
-          <Text style={styles.emptySubtext}>
-            Start a conversation from a property or deal
-          </Text>
+      {error ? (
+        <View style={styles.centered}>
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity onPress={loadRooms} style={styles.retryBtn}>
+            <Text style={styles.retryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      ) : rooms.length === 0 ? (
+        <View style={styles.centered}>
+          <Text style={styles.emptyIcon}>💬</Text>
+          <Text style={styles.emptyTitle}>No messages yet</Text>
+          <Text style={styles.emptySubtitle}>Start a conversation from a property listing</Text>
         </View>
       ) : (
         <FlatList
-          data={chats}
-          renderItem={renderChatItem}
-          keyExtractor={(item) => item.id}
-          style={styles.chatList}
+          data={rooms}
+          renderItem={renderRoom}
+          keyExtractor={item => item.id}
+          contentContainerStyle={styles.list}
         />
       )}
     </View>
@@ -159,87 +124,44 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
+  container: { flex: 1, backgroundColor: colors.background },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
+    padding: spacing.xl,
+    paddingBottom: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  createGroupButton: {
-    backgroundColor: '#007bff',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  createGroupText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  chatList: {
-    flex: 1,
-  },
-  chatItem: {
+  headerTitle: { fontSize: 24, fontWeight: '700', color: colors.text.primary },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
+  list: { paddingVertical: spacing.sm },
+  roomItem: {
     flexDirection: 'row',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  chatInfo: {
-    flex: 1,
-  },
-  chatTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  chatSubtitle: {
-    fontSize: 12,
-    color: '#666',
-    marginBottom: 4,
-  },
-  lastMessage: {
-    fontSize: 14,
-    color: '#888',
-  },
-  chatMeta: {
     alignItems: 'center',
-    justifyContent: 'center',
+    padding: spacing.lg,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  chatType: {
-    fontSize: 20,
-  },
-  loadingText: {
-    textAlign: 'center',
-    marginTop: 50,
-    fontSize: 16,
-    color: '#666',
-  },
-  emptyState: {
-    flex: 1,
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.primary + '20',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    marginRight: spacing.md,
   },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#666',
-    marginBottom: 8,
-  },
-  emptySubtext: {
-    fontSize: 14,
-    color: '#888',
-    textAlign: 'center',
-  },
+  avatarText: { fontSize: 20, color: colors.primary, fontWeight: '700' },
+  roomInfo: { flex: 1 },
+  roomHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  roomTitle: { fontSize: 15, fontWeight: '600', color: colors.text.primary, flex: 1, marginRight: spacing.sm },
+  roomTime: { fontSize: 12, color: colors.text.light },
+  lastMessage: { fontSize: 13, color: colors.text.secondary },
+  errorText: { color: colors.error, fontSize: 15, marginBottom: spacing.md, textAlign: 'center' },
+  retryBtn: { backgroundColor: colors.primary, paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderRadius: borderRadius.md },
+  retryText: { color: colors.surface, fontWeight: '600' },
+  emptyIcon: { fontSize: 48, marginBottom: spacing.lg },
+  emptyTitle: { fontSize: 18, fontWeight: '600', color: colors.text.primary, marginBottom: spacing.sm },
+  emptySubtitle: { fontSize: 14, color: colors.text.secondary, textAlign: 'center' },
 });
