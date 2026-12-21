@@ -13,6 +13,7 @@ import KYCVerificationScreen from '../screens/KYCVerificationScreen';
 import KYCStatusScreen from '../screens/KYCStatusScreen';
 import PropertyVerificationScreen from '../screens/PropertyVerificationScreen';
 import DealStatusScreen from '../screens/DealStatusScreen';
+import RentVerificationScreen from '../screens/RentVerificationScreen';
 import { ChatListScreen } from '../screens/chat/ChatListScreen';
 import SubmitReviewScreen from '../screens/SubmitReviewScreen';
 
@@ -26,6 +27,7 @@ export type HomeStackParamList = {
   Subscription: undefined;
   DealSelection: { propertyId: string; propertyTitle: string; propertyPrice: number; sellerId: string };
   DealStatus: { dealId: string };
+  RentVerification: { propertyId: string; propertyTitle: string; propertyAddress: string };
   ChatRoom: { chatRoomId: string; chatType: string; roomTitle: string; propertyId?: string };
   SubmitReview: { dealId: string; agentId: string; agentName: string };
   KYCConsent: undefined;
@@ -144,6 +146,9 @@ export default function HomeStack() {
       />
       <Stack.Screen name="DealStatus" component={DealStatusScreen}
         options={{ title: 'Deal Status', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
+      />
+      <Stack.Screen name="RentVerification" component={RentVerificationScreen}
+        options={{ title: 'Rent Verification', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
       />
       <Stack.Screen name="ChatRoom" component={ChatRoomScreen}
         options={{ headerShown: false }}
