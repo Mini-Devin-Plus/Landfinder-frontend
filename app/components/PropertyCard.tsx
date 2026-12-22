@@ -1,43 +1,63 @@
 import React from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
-import { Property, TrustLevel } from '../utils/mockData';
 import { colors, borderRadius, spacing } from '../theme/colors';
 
+const PLACEHOLDER = 'https://via.placeholder.com/400x200/E5E7EB/9CA3AF?text=No+Photo';
+
+interface CardProperty {
+  id: string;
+  title: string;
+  location: string;
+  price: string;
+  images?: string[];
+  image?: string;
+  verified: boolean;
+  agentTrustLevel: string;
+}
+
 interface Props {
-  property: Property;
+  property: CardProperty;
   onPress?: () => void;
 }
 
+const TRUST_COLORS: Record<string, string> = {
+  Gold: colors.trust.gold,
+  Silver: colors.trust.silver,
+  Bronze: colors.trust.bronze,
+};
+
 export default function PropertyCard({ property, onPress }: Props) {
-  const getTrustBadgeColor = (level: TrustLevel) => {
-    switch (level) {
-      case 'Gold': return colors.trust.gold;
-      case 'Silver': return colors.trust.silver;
-      case 'Bronze': return colors.trust.bronze;
-    }
-  };
+  const thumbnail = (property.images && property.images[0]) || property.image || PLACEHOLDER;
+  const trustColor = TRUST_COLORS[property.agentTrustLevel] || colors.gray[500];
+  const hasMultiple = (property.images?.length ?? 0) > 1;
 
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress}>
+    <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.92}>
       <View style={styles.imageContainer}>
-        <Image source={{ uri: property.image }} style={styles.image} />
+        <Image source={{ uri: thumbnail }} style={styles.image} />
         {property.verified && (
           <View style={styles.verifiedBadge}>
             <Text style={styles.verifiedText}>✓ Verified</Text>
           </View>
         )}
-      </View>
-      
-      <View style={styles.content}>
-        <Text style={styles.title}>{property.title}</Text>
-        <Text style={styles.location}>{property.location}</Text>
-        <Text style={styles.price}>{property.price}</Text>
-        
-        <View style={styles.footer}>
-          <View style={[styles.trustBadge, { backgroundColor: getTrustBadgeColor(property.agentTrustLevel) }]}>
-            <Text style={styles.trustText}>{property.agentTrustLevel} Agent</Text>
+        {hasMultiple && (
+          <View style={styles.photoCount}>
+            <Text style={styles.photoCountText}>📷 {property.images!.length}</Text>
           </View>
-          
+        )}
+      </View>
+
+      <View style={styles.content}>
+        <Text style={styles.title} numberOfLines={1}>{property.title}</Text>
+        <Text style={styles.location} numberOfLines={1}>{property.location}</Text>
+        <Text style={styles.price}>{property.price}</Text>
+
+        <View style={styles.footer}>
+          {property.agentTrustLevel && property.agentTrustLevel !== 'None' && (
+            <View style={[styles.trustBadge, { backgroundColor: trustColor }]}>
+              <Text style={styles.trustText}>{property.agentTrustLevel} Agent</Text>
+            </View>
+          )}
           <TouchableOpacity style={styles.viewButton} onPress={onPress}>
             <Text style={styles.viewButtonText}>View Details</Text>
           </TouchableOpacity>
@@ -82,6 +102,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  photoCount: {
+    position: 'absolute',
+    bottom: spacing.sm,
+    right: spacing.sm,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: borderRadius.sm,
+  },
+  photoCountText: {
+    color: colors.surface,
+    fontSize: 11,
+    fontWeight: '600',
+  },
   content: {
     padding: spacing.lg,
   },
@@ -122,6 +156,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     borderRadius: borderRadius.sm,
+    marginLeft: 'auto',
   },
   viewButtonText: {
     color: colors.surface,

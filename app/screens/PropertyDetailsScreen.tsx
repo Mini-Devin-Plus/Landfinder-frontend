@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Platform } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Platform, Dimensions, FlatList } from 'react-native';
 import { api } from '../services/api';
 import { useUser } from '../context/UserContext';
 import { colors, borderRadius, spacing } from '../theme/colors';
@@ -9,6 +9,9 @@ import { WebStorage } from '../services/storage.web';
 
 const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const PLACEHOLDER = 'https://via.placeholder.com/800x400/E5E7EB/9CA3AF?text=No+Photo';
+
 interface Props {
   route: { params: { propertyId: string } };
   navigation: any;
@@ -17,6 +20,8 @@ interface Props {
 export default function PropertyDetailsScreen({ route, navigation }: Props) {
   const { propertyId } = route.params;
   const { user } = useUser();
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const galleryRef = useRef<FlatList>(null);
   const [property, setProperty] = useState<any | null>(null);
   const [agent, setAgent] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,6 +98,10 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
     }
   };
 
+  const images: string[] = (property?.images && property.images.length > 0)
+    ? property.images
+    : [PLACEHOLDER];
+
   const isOwner = user && property && user.id === property.agent_id;
   const isVerified = property?.verified_status === 'Verified';
   const isFullyVerified = isVerified && property?.property_verified_type === 'full';
@@ -107,9 +116,23 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
 
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Image */}
+      {/* Image Gallery */}
       <View style={styles.imageCarousel}>
-        <Image source={{ uri: (property.images && property.images[0]) || 'https://via.placeholder.com/300x200' }} style={styles.mainImage} />
+        <FlatList
+          ref={galleryRef}
+          data={images}
+          keyExtractor={(_, i) => String(i)}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onMomentumScrollEnd={e => {
+            const index = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+            setActiveImageIndex(index);
+          }}
+          renderItem={({ item }) => (
+            <Image source={{ uri: item }} style={styles.mainImage} />
+          )}
+        />
         {isFullyVerified && (
           <View style={[styles.verifiedBadge, { backgroundColor: colors.secondary }]}>
             <Text style={styles.verifiedText}>🏠 Fully Verified</Text>
@@ -120,8 +143,23 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
             <Text style={styles.verifiedText}>✓ Digitally Verified</Text>
           </View>
         )}
+        {images.length > 1 && (
+          <View style={styles.dotsRow}>
+            {images.map((_, i) => (
+              <TouchableOpacity
+                key={i}
+                onPress={() => {
+                  galleryRef.current?.scrollToIndex({ index: i, animated: true });
+                  setActiveImageIndex(i);
+                }}
+              >
+                <View style={[styles.dot, i === activeImageIndex && styles.dotActive]} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
         <View style={styles.imageIndicator}>
-          <Text style={styles.imageCount}>1 / {(property.images || []).length}</Text>
+          <Text style={styles.imageCount}>{activeImageIndex + 1} / {images.length}</Text>
         </View>
       </View>
 
@@ -278,9 +316,12 @@ const styles = StyleSheet.create({
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
   loadingText: { fontSize: 16, color: colors.text.secondary },
   imageCarousel: { position: 'relative', height: 300 },
-  mainImage: { width: '100%', height: '100%', backgroundColor: colors.gray[100] },
+  mainImage: { width: SCREEN_WIDTH, height: 300, backgroundColor: colors.gray[100] },
   verifiedBadge: { position: 'absolute', top: spacing.lg, left: spacing.lg, backgroundColor: colors.success, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
   verifiedText: { color: colors.surface, fontSize: 14, fontWeight: '600' },
+  dotsRow: { position: 'absolute', bottom: 36, alignSelf: 'center', flexDirection: 'row', gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.5)' },
+  dotActive: { backgroundColor: colors.surface, width: 18 },
   imageIndicator: { position: 'absolute', bottom: spacing.lg, right: spacing.lg, backgroundColor: 'rgba(0,0,0,0.7)', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
   imageCount: { color: colors.surface, fontSize: 12, fontWeight: '500' },
   header: { padding: spacing.xl, backgroundColor: colors.surface },
