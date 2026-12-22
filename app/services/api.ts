@@ -2,7 +2,7 @@
 // On physical device, use your PC's LAN IP
 const getBaseUrl = () => {
   if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL;
-  return 'https://landfinder-api.fly.dev';
+  return 'https://api.landfinder.ng';
 };
 
 export const API_BASE = getBaseUrl();
