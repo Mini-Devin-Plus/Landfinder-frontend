@@ -1541,3 +1541,114 @@ All documents are Landfinder-specific, NDPR/NDPA 2023 compliant, and reference a
 ---
 
 *Last updated: Session 23 — Phase 3.6 (image gallery) + Phase 3.6.5 (domain wiring) + Legal documents complete. Next: Phase 3.7 — Deal Payment Confirmation Flow.*
+
+---
+
+## Session 24 — Phase 3.7: Deal Payment Confirmation Flow + Legal Documents Completion
+
+### What Was Done
+
+**Phase 3.7 — Deal Payment Confirmation Flow**
+
+*Problem solved:* After Flutterwave redirected the user back, the deal stayed `PENDING_PAYMENT` forever. No automatic transition to `FUNDED`.
+
+*Database*
+- Added `tx_ref VARCHAR(100)` column to `deals` table — stores Flutterwave transaction reference so the redirect callback can verify it belongs to the right deal
+- Migration SQL run directly in Supabase SQL Editor: `ALTER TABLE deals ADD COLUMN IF NOT EXISTS tx_ref VARCHAR(100);`
+- `prisma/schema.prisma` updated to include `tx_ref` field
+
+*Backend — 3 new endpoints added to `src/routes/deals.ts`*
+
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /deals/initiate-payment` (updated) | Now stores `tx_ref` on the deal before redirecting. `redirect_url` changed from Cloudflare Pages to `https://api.landfinder.ng/deals/payment-redirect` |
+| `GET /deals/payment-redirect` | Flutterwave lands here after payment. Verifies transaction with FLW API (`/v3/transactions/:id/verify`), transitions deal `PENDING_PAYMENT → FUNDED`, sends push notifications to both buyer and seller, then deep-links back to app via `landfinder://deal-status?dealId=...&payment=success` |
+| `GET /deals/verify-payment?dealId=` | Lightweight poll endpoint — app hits this every 5s to check current deal status. Returns `{ status }`. |
+
+*Frontend — `DealSelectionScreen.tsx` rewritten*
+- After `Linking.openURL(paymentLink)`, instead of immediately navigating away, shows a fullscreen "Waiting for Payment" state
+- `AppState` listener: when user returns from browser to app, immediately calls `checkPaymentStatus()`
+- Polls `/deals/verify-payment` every 5s (up to 10 minutes / 120 attempts)
+- Auto-navigates to `DealStatus` the moment status hits `FUNDED`
+- "I've paid — check now" button for manual trigger
+- "View deal status instead" escape hatch to navigate without waiting
+
+*Frontend — `DealStatusScreen.tsx` updated*
+- Added `useRef` for poll interval
+- When status is `PENDING_PAYMENT`, auto-polls every 5s and stops when status changes
+- Blue banner shown at top: "Waiting for payment confirmation..." with spinner + manual Refresh button
+- Poll cleans up on unmount
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Frontend | `1e22c4b` | Phase 3.7: Deal payment confirmation flow — polling, AppState detection, PENDING_PAYMENT banner |
+| Backend | `a94a3dc` | Phase 3.7: Add tx_ref to deals, payment-redirect + verify-payment endpoints |
+
+---
+
+**Legal Documents — Full Completion (Cross-Check)**
+
+A full cross-check was run against the required documents list. Two gaps were identified and fixed:
+
+*Gap 1 — `/fund-protection` page missing*
+- Created `landfinder-web/src/pages/fund-protection.astro`
+- Covers: CBN compliance notice, 4-step deal flow with state table, fee structure (1.5% commission + 0.75% protection fee), what Landfinder does NOT do, Fund Protection vs Standard Deal comparison table
+- Added to footer Legal column
+- Landing site commit: `831ccd3`
+
+*Gap 2 — Property Listing Guidelines (#8) missing*
+- Created `landfinder-web/src/pages/property-listing-guidelines.astro`
+- Covers: who can list, what you can list, 7 categories of prohibited listings (government land, disputed title, phantom listings, duplicates, hazardous without disclosure), listing content requirements (title/price/photos/description), keeping listings up to date, verification badges, enforcement consequences
+- Added to footer Legal column
+
+*Gap 3 — Inspection Service Terms (#10) missing*
+- Created `landfinder-web/src/pages/inspection-service-terms.astro`
+- Covers: all 3 service tiers with exact prices and turnaround times, what the service does NOT cover (structural engineering, valuation, hidden defects, future acquisitions), inspector conduct standards (what inspectors will/won't do), property access requirements and no-show policy, turnaround time table with delay causes, liability cap (fee paid for that service), inspector complaint procedure
+- Added to footer Legal column
+- Landing site commit: `cf43ff4`
+
+### Final Legal Document Status
+
+| # | Document | URL | Status |
+|---|----------|-----|--------|
+| 1 | Privacy Policy | `/privacy-policy` | ✅ |
+| 2 | Terms of Service | `/terms-of-service` | ✅ |
+| 3 | Agent Terms | `/agent-terms` | ✅ |
+| 4 | Fund Protection Disclaimer | `/fund-protection` + in-app `DealSelectionScreen` | ✅ |
+| 5 | KYC Consent Notice | In-app `KYCConsentScreen` | ✅ |
+| 6 | Cookie Policy | `/cookie-policy` | ✅ |
+| 7 | Acceptable Use Policy | `/acceptable-use` | ✅ |
+| 8 | Property Listing Guidelines | `/property-listing-guidelines` | ✅ |
+| 9 | Refund & Dispute Policy | `/refund-policy` | ✅ |
+| 10 | Inspection Service Terms | `/inspection-service-terms` | ✅ |
+
+Footer Legal column now has 9 links. All documents cross-reference each other. All NDPR/NDPA 2023 compliant.
+
+### Updated Deployments
+| Service | URL | Status |
+|---------|-----|--------|
+| Backend API | `https://api.landfinder.ng` | ✅ Live |
+| Landing Site | `https://landfinder.ng` | ✅ Live |
+| Admin Portal | `https://admin.landfinder.ng` | ✅ Live |
+| R2 CDN | `https://cdn.landfinder.ng` | ✅ Live |
+
+### ⏳ Pending Items (Updated)
+| Item | Details | Blocked By |
+|------|---------|------------|
+| Termii `LandFinder` Sender ID | In review — submitted with `landfinder.ng` | Termii review team |
+| Korapay Landfinder approval | Email sent to `ayodeji@korapay.com` | Kora reply |
+| Silver tier KYC (BVN) | Deferred until Kora approves Landfinder | Kora approval |
+| CoreID webhook URL | Update `landfinder-api.fly.dev/kyc/webhook` → `api.landfinder.ng/kyc/webhook` in CoreID dashboard | User action |
+| Deep link handling (Phase 3.8) | `landfinder://deal-status?dealId=...` redirect from Flutterwave goes nowhere on mobile — Expo deep linking not yet configured | Next phase |
+
+### Next Phase
+**Phase 3.8 — Deep Link Handling**
+- Configure Expo deep linking so `landfinder://deal-status?dealId=...` opens the app and navigates to `DealStatusScreen`
+- Required for the Flutterwave payment redirect to work correctly on mobile
+- Involves: `app.json` scheme config, `Linking.addEventListener` in `AppNavigator`, URL parsing, navigation to correct screen with params
+- Also needed: Android `intent-filter` and iOS `CFBundleURLTypes` in app config
+
+---
+
+*Last updated: Session 24 — Phase 3.7 (deal payment confirmation) complete. All 10 legal documents complete. Next: Phase 3.8 — Deep Link Handling.*
