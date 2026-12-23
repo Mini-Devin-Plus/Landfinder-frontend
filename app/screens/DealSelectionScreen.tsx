@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Alert, Modal, ActivityIndicator, Linking, Platform
+  Alert, Modal, ActivityIndicator, Linking, Platform, AppState
 } from 'react-native';
 import { useUser } from '../context/UserContext';
 import { api } from '../services/api';
@@ -29,11 +29,57 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
   const [selectedDeal, setSelectedDeal] = useState<'escrow' | 'standard'>('escrow');
   const [showStandardModal, setShowStandardModal] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [awaitingPayment, setAwaitingPayment] = useState(false);
+  const [pendingDealId, setPendingDealId] = useState<string | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const appStateRef = useRef(AppState.currentState);
 
   const escrowFee = Math.round(propertyPrice * 0.0075);
   const commission = Math.round(propertyPrice * 0.015);
   const escrowTotal = propertyPrice + commission + escrowFee;
   const standardTotal = propertyPrice + commission;
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', nextState => {
+      if (appStateRef.current.match(/inactive|background/) && nextState === 'active' && pendingDealId) {
+        checkPaymentStatus(pendingDealId);
+      }
+      appStateRef.current = nextState;
+    });
+    return () => sub.remove();
+  }, [pendingDealId]);
+
+  useEffect(() => {
+    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+  }, []);
+
+  const checkPaymentStatus = async (dealId: string) => {
+    try {
+      const token = await storage.getItem('sessionToken');
+      const data = await api.get<any>(`/deals/verify-payment?dealId=${dealId}`, token || undefined);
+      if (data.status === 'FUNDED') {
+        if (pollRef.current) clearInterval(pollRef.current);
+        setAwaitingPayment(false);
+        setPendingDealId(null);
+        navigation.navigate('DealStatus', { dealId });
+      }
+    } catch {}
+  };
+
+  const startPolling = (dealId: string) => {
+    setPendingDealId(dealId);
+    setAwaitingPayment(true);
+    let attempts = 0;
+    pollRef.current = setInterval(async () => {
+      attempts++;
+      await checkPaymentStatus(dealId);
+      if (attempts >= 120) {
+        clearInterval(pollRef.current!);
+        setAwaitingPayment(false);
+        navigation.navigate('DealStatus', { dealId });
+      }
+    }, 5000);
+  };
 
   const handleProceed = () => {
     if (!user) { Alert.alert('Error', 'Please log in to proceed'); return; }
@@ -55,7 +101,6 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
 
       const deal = data.deal;
 
-      // For escrow — initiate Flutterwave payment to fund the deal
       if (dealType === 'escrow') {
         const paymentData = await api.post<any>('/deals/initiate-payment', {
           dealId: deal.id,
@@ -63,11 +108,9 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
         }, token || undefined);
 
         if (paymentData.paymentLink) {
-          const supported = await Linking.canOpenURL(paymentData.paymentLink);
-          if (supported) {
-            await Linking.openURL(paymentData.paymentLink);
-            navigation.navigate('DealStatus', { dealId: deal.id });
-          }
+          await Linking.openURL(paymentData.paymentLink);
+          setLoading(false);
+          startPolling(deal.id);
         } else {
           navigation.navigate('DealStatus', { dealId: deal.id });
         }
@@ -84,6 +127,27 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
       setLoading(false);
     }
   };
+
+  if (awaitingPayment && pendingDealId) {
+    return (
+      <View style={styles.awaitingContainer}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.awaitingTitle}>Waiting for Payment</Text>
+        <Text style={styles.awaitingDesc}>
+          Complete the payment in your browser. This screen will update automatically.
+        </Text>
+        <TouchableOpacity style={styles.awaitingCheck} onPress={() => checkPaymentStatus(pendingDealId)}>
+          <Text style={styles.awaitingCheckText}>I've paid — check now</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => {
+          if (pollRef.current) clearInterval(pollRef.current);
+          navigation.navigate('DealStatus', { dealId: pendingDealId });
+        }}>
+          <Text style={styles.awaitingSkip}>View deal status instead</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container}>
@@ -223,4 +287,10 @@ const styles = StyleSheet.create({
   modalCancelText: { color: colors.text.secondary, fontSize: 14, fontWeight: '600' },
   modalConfirmButton: { flex: 1, paddingVertical: spacing.md, backgroundColor: colors.accent, borderRadius: borderRadius.sm, alignItems: 'center' },
   modalConfirmText: { color: colors.surface, fontSize: 14, fontWeight: '600' },
+  awaitingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background, padding: spacing.xxxl, gap: spacing.lg },
+  awaitingTitle: { fontSize: 22, fontWeight: '700', color: colors.text.primary },
+  awaitingDesc: { fontSize: 15, color: colors.text.secondary, textAlign: 'center', lineHeight: 22 },
+  awaitingCheck: { backgroundColor: colors.primary, paddingVertical: spacing.lg, paddingHorizontal: spacing.xxxl, borderRadius: borderRadius.md, marginTop: spacing.md },
+  awaitingCheckText: { color: colors.surface, fontSize: 16, fontWeight: '600' },
+  awaitingSkip: { color: colors.text.secondary, fontSize: 14, marginTop: spacing.md, textDecorationLine: 'underline' },
 });

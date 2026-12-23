@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Platform } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Platform } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { api } from '../services/api';
 import { useUser } from '../context/UserContext';
@@ -42,11 +42,18 @@ export default function DealStatusScreen({ navigation, route }: Props) {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
 
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
   const loadDeal = useCallback(async () => {
     try {
       const token = await storage.getItem('sessionToken');
       const data = await api.get<any>(`/deals/${dealId}`, token || undefined);
       setDeal(data);
+      // Stop polling once we move past PENDING_PAYMENT
+      if (data.status !== 'PENDING_PAYMENT' && pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to load deal');
     } finally {
@@ -54,7 +61,17 @@ export default function DealStatusScreen({ navigation, route }: Props) {
     }
   }, [dealId]);
 
-  useEffect(() => { loadDeal(); }, [loadDeal]);
+  useEffect(() => {
+    loadDeal();
+    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+  }, [loadDeal]);
+
+  // Auto-poll every 5s while awaiting payment confirmation
+  useEffect(() => {
+    if (deal?.status === 'PENDING_PAYMENT' && !pollRef.current) {
+      pollRef.current = setInterval(loadDeal, 5000);
+    }
+  }, [deal?.status]);
 
   const transitionDeal = async (newStatus: string) => {
     setUpdating(true);
@@ -94,6 +111,17 @@ export default function DealStatusScreen({ navigation, route }: Props) {
 
   return (
     <ScrollView style={styles.container}>
+      {/* Awaiting Payment Banner */}
+      {status === 'PENDING_PAYMENT' && (
+        <View style={styles.pendingBanner}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={styles.pendingBannerText}>Waiting for payment confirmation...</Text>
+          <TouchableOpacity onPress={loadDeal}>
+            <Text style={styles.pendingRefresh}>Refresh</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Deal Status</Text>
@@ -250,4 +278,7 @@ const styles = StyleSheet.create({
   cancelButtonText: { color: colors.error, fontSize: 14, fontWeight: '600' },
   reviewButton: { margin: spacing.xl, marginTop: 0, backgroundColor: colors.secondary + '20', paddingVertical: spacing.lg, borderRadius: borderRadius.md, alignItems: 'center', borderWidth: 1, borderColor: colors.secondary },
   reviewButtonText: { color: colors.secondary, fontSize: 15, fontWeight: '700' },
+  pendingBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary + '12', padding: spacing.md, paddingHorizontal: spacing.xl, gap: spacing.md },
+  pendingBannerText: { flex: 1, fontSize: 13, color: colors.primary, fontWeight: '500' },
+  pendingRefresh: { fontSize: 13, color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' },
 });
