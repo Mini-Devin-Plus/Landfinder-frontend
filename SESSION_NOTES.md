@@ -1413,3 +1413,131 @@ Always use: `set FLY_NO_UPDATE_CHECK=1 && C:\Users\user\.fly\bin\fly.exe`
 ---
 
 *Last updated: Session 22 — Phases 2.9, 3.2, 3.3, 3.4, 3.5 complete. Next: Phase 3.6 — Property Images Display.*
+
+---
+
+## Session 23 — Phase 3.6: Property Image Gallery + Phase 3.6.5: Domain Wiring + Legal Documents
+
+### What Was Done
+
+**Phase 3.6 — Property Image Gallery**
+- Rewrote `app/components/PropertyCard.tsx`:
+  - Removed dependency on old `Property` mock type — now accepts real API shape with `images[]`
+  - Shows first image as thumbnail with graceful placeholder fallback
+  - 📷 photo count badge (bottom-right) when listing has more than 1 photo
+  - Trust badge only renders when tier is not `None` (was crashing on unverified agents)
+- Updated `app/screens/PropertyDetailsScreen.tsx`:
+  - Replaced single static image with full-width swipeable `FlatList` gallery (`pagingEnabled`)
+  - Dot indicators below image — tap any dot to jump to that photo
+  - `1 / N` counter (bottom-right) updates as you swipe
+  - Falls back to placeholder if property has no images
+  - Added `activeImageIndex` state + `galleryRef` for programmatic scroll
+- Frontend commit: `c694839`
+
+**Phase 3.6.5 — Domain Wiring (landfinder.ng)**
+
+*Domain Registration & Cloudflare Setup*
+- Registered `landfinder.ng` at Truehost Nigeria
+- Added `landfinder.ng` to Cloudflare (free plan)
+- Cloudflare nameservers: `diva.ns.cloudflare.com` + `mario.ns.cloudflare.com`
+- Updated nameservers at Truehost — propagation took ~2 hours (normal for .ng TLD via NiRA)
+- Zone ID: `708c670fa68b83b02d03ef79f160fec2`
+
+*DNS Records Added in Cloudflare*
+| Type | Name | Value | Proxy |
+|------|------|-------|-------|
+| A | `api` | `66.241.125.104` | DNS only (grey) |
+| AAAA | `api` | `2a09:8280:1::257:8851:0` | DNS only (grey) |
+| CNAME | `www` | `landfinder-web.pages.dev` | Proxied |
+| CNAME | `@` | `landfinder-web.pages.dev` | Proxied |
+| CNAME | `admin` | `landfinder-admin-web.pages.dev` | Proxied |
+| CNAME | `cdn` | Auto-added by R2 | Proxied |
+
+*Fly.io Custom Domain*
+- Added `api.landfinder.ng` cert via `fly certs add api.landfinder.ng`
+- SSL cert issued by Let's Encrypt — verified and active ✅
+- `api.landfinder.ng/health` confirmed live and responding
+
+*Cloudflare Pages Custom Domains*
+| Pages Project | Custom Domain | Status |
+|---------------|--------------|--------|
+| `landfinder-web` | `landfinder.ng` | ✅ Active, SSL enabled |
+| `landfinder-web` | `www.landfinder.ng` | ✅ Active, SSL enabled |
+| `landfinder-admin-web` | `admin.landfinder.ng` | ✅ Active, SSL enabled |
+
+*R2 Custom Domain*
+- Connected `cdn.landfinder.ng` to `landfinder-images` bucket
+- Status: ✅ Active
+- Old rate-limited dev URL (`pub-cbd10e1a0d844c05ad9c3d125ce34d05.r2.dev`) still works as fallback
+
+*Code Changes*
+- `app/.env`: `EXPO_PUBLIC_API_URL=https://api.landfinder.ng`
+- `app/services/api.ts`: fallback URL updated to `https://api.landfinder.ng`
+- `admin-web/.env`: `REACT_APP_API_URL=https://api.landfinder.ng`
+- Cloudflare Pages env var updated: `REACT_APP_API_URL=https://api.landfinder.ng`
+- `R2_PUBLIC_URL` Fly.io secret updated to `https://cdn.landfinder.ng`
+- Admin portal redeployed to pick up new API URL
+- Frontend commit: `851ac56`
+
+*Termii Sender ID*
+- New Sender ID application submitted on Termii dashboard
+- Sender ID: `LandFinder`, Type: Transactional
+- Sample messages submitted (OTP + deal notification + verification notification)
+- Website URL: `https://landfinder.ng` submitted
+- Status: **In review** ⏳ (1–3 business days)
+
+**Legal Documents — All Written & Deployed**
+
+All documents are Landfinder-specific, NDPR/NDPA 2023 compliant, and reference actual platform features, real prices, real deal states, and real Nigerian laws. No generic templates.
+
+| Document | URL | Key Coverage |
+|----------|-----|-------------|
+| Privacy Policy | `landfinder.ng/privacy-policy` | NDPR/NDPA 2023, all 6 data categories, retention table, QoreID/Termii/Flutterwave/Supabase/Cloudflare sharing, user rights, NITDA complaint right |
+| Terms of Service | `landfinder.ng/terms-of-service` | Fund Protection disclaimer (not escrow/CBN), deal state machine, 5 user roles table, KYC obligations, property listing warranties, limitation of liability, Lagos State jurisdiction |
+| Agent Terms & Conditions | `landfinder.ng/agent-terms` | KYC mandatory, NIN fraud = criminal offence, LASRERA compliance, off-platform payment prohibition, 419 prohibition, suspension triggers |
+| Cookie Policy | `landfinder.ng/cookie-policy` | Strictly necessary + functional cookies only, NO advertising/analytics cookies, Cloudflare + Flutterwave third-party cookies disclosed |
+| Acceptable Use Policy | `landfinder.ng/acceptable-use` | Government-acquired land prohibition, advance fee fraud (419), money laundering (EFCC/NFIU), off-platform redirection, technical abuse |
+| Refund & Dispute Policy | `landfinder.ng/refund-policy` | Per-deal-state refund rules, per-service refund table with exact prices, 4-step dispute process, fraud claim procedure |
+
+*Footer updated* — new "Legal" column added with links to all 6 documents. Footer grid expanded from 4 → 5 columns.
+
+*Landing site commit:* `d308462` — 7 files changed, 935 insertions
+
+### All Live Domains
+| Domain | Points To | Status |
+|--------|-----------|--------|
+| `landfinder.ng` | Landing site | ✅ Active |
+| `www.landfinder.ng` | Landing site | ✅ Active |
+| `admin.landfinder.ng` | Admin portal | ✅ Active |
+| `api.landfinder.ng` | Fly.io backend | ✅ Active |
+| `cdn.landfinder.ng` | R2 image bucket | ✅ Active |
+
+### Updated Fly.io Secrets
+| Secret | Value |
+|--------|-------|
+| `R2_PUBLIC_URL` | `https://cdn.landfinder.ng` (updated from pub-*.r2.dev) |
+| All others | Unchanged — see Session 22 |
+
+### ⏳ Pending Items (Updated)
+| Item | Details | Blocked By |
+|------|---------|------------|
+| Termii `LandFinder` Sender ID | In review on Termii dashboard — submitted with landfinder.ng website URL | Termii review (1–3 business days) |
+| Korapay Landfinder approval | Email sent to `ayodeji@korapay.com` — awaiting reply | Kora reply |
+| Silver tier KYC (BVN) | Deferred until Kora approves Landfinder | Kora approval |
+| CoreID webhook URL | Still pointing to `landfinder-api.fly.dev/kyc/webhook` — update to `api.landfinder.ng/kyc/webhook` in CoreID dashboard | User action — update in CoreID dashboard |
+
+### Next Phases
+**Phase 3.7 — Deal Payment Confirmation Flow**
+- After Flutterwave redirect back to app, confirm payment via backend
+- Update deal status to FUNDED automatically
+- Deep link / redirect URL handling
+
+**Phase 3.8 — Admin Inspection Jobs (wire to real backend)**
+
+**Phase 3.9 — Landing Site Polish**
+
+**Phase 4.0 — App Store Preparation (EAS build, icons, TestFlight)**
+
+---
+
+*Last updated: Session 23 — Phase 3.6 (image gallery) + Phase 3.6.5 (domain wiring) + Legal documents complete. Next: Phase 3.7 — Deal Payment Confirmation Flow.*
