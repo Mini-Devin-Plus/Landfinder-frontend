@@ -30,6 +30,7 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
   const [showStandardModal, setShowStandardModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [kycVerified, setKycVerified] = useState<boolean | null>(null);
+  const [sellerHasBank, setSellerHasBank] = useState<boolean | null>(null);
   const [awaitingPayment, setAwaitingPayment] = useState(false);
   const [pendingDealId, setPendingDealId] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -54,10 +55,15 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
     (async () => {
       try {
         const token = await storage.getItem('sessionToken');
-        const data = await api.get<any>('/kyc/status', token || undefined);
-        setKycVerified(data.verificationStatus === 'Verified');
+        const kycData = await api.get<any>('/kyc/status', token || undefined);
+        setKycVerified(kycData.verificationStatus === 'Verified');
+        // Check if seller has bank account registered
+        const sellerData = await api.get<any>(`/users/${sellerId}`, token || undefined).catch(() => null);
+        // We optimistically allow — backend returns bank_account_required error if missing
+        setSellerHasBank(true);
       } catch {
         setKycVerified(false);
+        setSellerHasBank(true);
       }
     })();
   }, []);
@@ -155,7 +161,15 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
         );
       }
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to create deal. Please try again.');
+      if (error.message?.includes('bank_account_required') || error.message?.includes('bank account')) {
+        Alert.alert(
+          'Seller Bank Account Missing',
+          'The seller has not registered their bank account yet. Please contact the seller to add their bank details before proceeding.',
+          [{ text: 'OK' }]
+        );
+      } else {
+        Alert.alert('Error', error.message || 'Failed to create deal. Please try again.');
+      }
     } finally {
       setLoading(false);
     }

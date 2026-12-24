@@ -354,6 +354,49 @@ export default function DealStatusScreen({ navigation, route }: Props) {
         </TouchableOpacity>
       )}
 
+      {/* Payout Summary — shown when COMPLETED */}
+      {status === 'COMPLETED' && (() => {
+        const amount = parseFloat(deal.amount);
+        const isEscrow = deal.deal_type === 'escrow';
+        const protectionFee = isEscrow ? Math.round(amount * 0.0085) : 0;
+        const vatOnProtection = Math.round(protectionFee * 0.075);
+        const buyerComm = Math.round(amount * (isEscrow ? 0.015 : 0.01));
+        const vatOnBuyerComm = Math.round(buyerComm * 0.075);
+        const sellerComm = Math.round(amount * (isEscrow ? 0.03 : 0.02));
+        const vatOnSellerComm = Math.round(sellerComm * 0.075);
+        const sellerReceives = amount - sellerComm - vatOnSellerComm;
+        return (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>💰 Payout Summary</Text>
+            {isBuyer && (
+              <View>
+                <Text style={styles.payoutLabel}>Total you paid</Text>
+                <Text style={styles.payoutValue}>₦{(amount + protectionFee + vatOnProtection + buyerComm + vatOnBuyerComm).toLocaleString()}</Text>
+                <View style={styles.payoutBreakdown}>
+                  <Text style={styles.payoutItem}>Property: ₦{amount.toLocaleString()}</Text>
+                  {isEscrow && <Text style={styles.payoutItem}>Fund protection (0.85%): ₦{protectionFee.toLocaleString()}</Text>}
+                  {isEscrow && <Text style={styles.payoutItem}>VAT on protection: ₦{vatOnProtection.toLocaleString()}</Text>}
+                  <Text style={styles.payoutItem}>Platform fee ({isEscrow ? '1.5%' : '1%'}): ₦{buyerComm.toLocaleString()}</Text>
+                  <Text style={styles.payoutItem}>VAT on fee: ₦{vatOnBuyerComm.toLocaleString()}</Text>
+                </View>
+              </View>
+            )}
+            {isSeller && (
+              <View>
+                <Text style={styles.payoutLabel}>You will receive</Text>
+                <Text style={[styles.payoutValue, { color: colors.accent }]}>₦{sellerReceives.toLocaleString()}</Text>
+                <Text style={styles.payoutNote}>Expected within 24 hours to your registered bank account.</Text>
+                <View style={styles.payoutBreakdown}>
+                  <Text style={styles.payoutItem}>Deal amount: ₦{amount.toLocaleString()}</Text>
+                  <Text style={styles.payoutItem}>Platform commission ({isEscrow ? '3%' : '2%'}): -₦{sellerComm.toLocaleString()}</Text>
+                  <Text style={styles.payoutItem}>VAT on commission: -₦{vatOnSellerComm.toLocaleString()}</Text>
+                </View>
+              </View>
+            )}
+          </View>
+        );
+      })()}
+
       {/* Leave a Review — only for buyer after COMPLETED */}
       {canReview && (
         <TouchableOpacity
@@ -432,4 +475,9 @@ const styles = StyleSheet.create({
   gateStatus: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
   gateItem: { fontSize: 13, color: colors.text.secondary, marginBottom: spacing.xs },
   gateItemDone: { color: colors.accent, fontWeight: '600' },
+  payoutLabel: { fontSize: 13, color: colors.text.secondary, marginBottom: 4 },
+  payoutValue: { fontSize: 24, fontWeight: '700', color: colors.primary, marginBottom: spacing.sm },
+  payoutNote: { fontSize: 13, color: colors.accent, fontWeight: '600', marginBottom: spacing.sm },
+  payoutBreakdown: { backgroundColor: colors.gray[100], borderRadius: borderRadius.sm, padding: spacing.md, marginTop: spacing.sm },
+  payoutItem: { fontSize: 12, color: colors.text.secondary, marginBottom: spacing.xs },
 });

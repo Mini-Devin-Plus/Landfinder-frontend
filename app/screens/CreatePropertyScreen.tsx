@@ -86,7 +86,7 @@ export default function CreatePropertyScreen({ navigation }: Props) {
     try {
       const token = await storage.getItem('sessionToken') || undefined;
       const imageUrls = images.length > 0 ? await uploadImages(token!) : [];
-      await api.post('/properties', {
+      const result = await api.post<any>('/properties', {
         title: formData.title,
         price: formData.price,
         type: formData.type,
@@ -97,9 +97,23 @@ export default function CreatePropertyScreen({ navigation }: Props) {
         description: formData.description,
         images: imageUrls,
       }, token);
-      Alert.alert('Success', 'Property listing submitted for review!',
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
-      );
+
+      // Check if seller has bank account — prompt if not
+      const bankData = await api.get<any>('/bank-accounts/me', token || undefined).catch(() => ({ account: null }));
+      if (!bankData.account) {
+        Alert.alert(
+          'Add Bank Account',
+          'Your listing was created! To receive deal payouts, please add your bank account details.',
+          [
+            { text: 'Later', onPress: () => navigation.goBack() },
+            { text: 'Add Now', onPress: () => navigation.navigate('BankAccount') },
+          ]
+        );
+      } else {
+        Alert.alert('Success', 'Property listing submitted for review!',
+          [{ text: 'OK', onPress: () => navigation.goBack() }]
+        );
+      }
     } catch (error) {
       Alert.alert('Error', error instanceof Error ? error.message : 'Failed to create property');
     } finally {
