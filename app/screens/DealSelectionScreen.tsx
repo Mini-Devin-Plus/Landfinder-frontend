@@ -29,6 +29,7 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
   const [selectedDeal, setSelectedDeal] = useState<'escrow' | 'standard'>('escrow');
   const [showStandardModal, setShowStandardModal] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [kycVerified, setKycVerified] = useState<boolean | null>(null);
   const [awaitingPayment, setAwaitingPayment] = useState(false);
   const [pendingDealId, setPendingDealId] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -38,6 +39,18 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
   const commission = Math.round(propertyPrice * 0.015);
   const escrowTotal = propertyPrice + commission + escrowFee;
   const standardTotal = propertyPrice + commission;
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const token = await storage.getItem('sessionToken');
+        const data = await api.get<any>('/kyc/status', token || undefined);
+        setKycVerified(data.verificationStatus === 'Verified');
+      } catch {
+        setKycVerified(false);
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', nextState => {
@@ -83,6 +96,17 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
 
   const handleProceed = () => {
     if (!user) { Alert.alert('Error', 'Please log in to proceed'); return; }
+    if (!kycVerified) {
+      Alert.alert(
+        'Identity Verification Required',
+        'You must verify your identity before creating a deal. This protects both parties.',
+        [
+          { text: 'Not Now', style: 'cancel' },
+          { text: 'Verify Now', onPress: () => navigation.navigate('KYCConsent') },
+        ]
+      );
+      return;
+    }
     if (selectedDeal === 'standard') { setShowStandardModal(true); return; }
     createDeal('escrow');
   };

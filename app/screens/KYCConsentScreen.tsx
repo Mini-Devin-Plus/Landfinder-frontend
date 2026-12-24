@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
 import { useUser } from '../context/UserContext';
 import { api } from '../services/api';
@@ -12,6 +12,22 @@ export default function KYCConsentScreen({ navigation }: { navigation: any }) {
   const { user } = useUser();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [subChecking, setSubChecking] = useState(true);
+  const [hasSubscription, setHasSubscription] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const token = await storage.getItem('sessionToken');
+        const data = await api.get<any>('/subscriptions/status', token || undefined);
+        setHasSubscription(data.isActive);
+      } catch {
+        setHasSubscription(false);
+      } finally {
+        setSubChecking(false);
+      }
+    })();
+  }, []);
 
   const handleAgree = async () => {
     setLoading(true);
@@ -26,6 +42,33 @@ export default function KYCConsentScreen({ navigation }: { navigation: any }) {
       setLoading(false);
     }
   };
+
+  if (subChecking) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (!hasSubscription) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.blockIcon}>🔒</Text>
+        <Text style={styles.blockTitle}>Subscription Required</Text>
+        <Text style={styles.blockDesc}>
+          You need an active Agent Standard or Agent Pro subscription before verifying your identity.
+          This helps us cover the cost of third-party identity checks.
+        </Text>
+        <TouchableOpacity style={styles.subscribeButton} onPress={() => navigation.navigate('Subscription')}>
+          <Text style={styles.subscribeButtonText}>View Subscription Plans</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.cancelButton} onPress={() => navigation.goBack()}>
+          <Text style={styles.cancelButtonText}>Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -101,6 +144,12 @@ export default function KYCConsentScreen({ navigation }: { navigation: any }) {
 }
 
 const styles = StyleSheet.create({
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl, backgroundColor: colors.background },
+  blockIcon: { fontSize: 48, marginBottom: spacing.lg },
+  blockTitle: { fontSize: 22, fontWeight: '700', color: colors.text.primary, marginBottom: spacing.md, textAlign: 'center' },
+  blockDesc: { fontSize: 15, color: colors.text.secondary, textAlign: 'center', lineHeight: 22, marginBottom: spacing.xl },
+  subscribeButton: { backgroundColor: colors.primary, paddingVertical: spacing.lg, paddingHorizontal: spacing.xxxl, borderRadius: borderRadius.md, alignItems: 'center', marginBottom: spacing.md, width: '100%' },
+  subscribeButtonText: { color: colors.surface, fontSize: 16, fontWeight: '700' },
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.xl, paddingBottom: spacing.xxxl },
   iconContainer: { alignItems: 'center', marginBottom: spacing.lg },
