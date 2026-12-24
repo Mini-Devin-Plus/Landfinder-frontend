@@ -24,7 +24,9 @@ export async function registerPushToken(sessionToken: string): Promise<void> {
     }
     if (finalStatus !== 'granted') return;
 
-    const tokenData = await Notifications.getExpoPushTokenAsync();
+    const tokenData = await Notifications.getExpoPushTokenAsync({
+      projectId: 'e72a7a6f-b6a6-47e3-82e7-9be5a5be14ee',
+    });
     await api.post('/notifications/register-token', { token: tokenData.data, platform: 'expo' }, sessionToken);
   } catch (err) {
     console.warn('[Notifications] Token registration failed:', err);

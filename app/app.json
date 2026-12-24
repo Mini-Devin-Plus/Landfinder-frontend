@@ -17,7 +17,9 @@
       "infoPlist": {
         "CFBundleURLTypes": [
           {
-            "CFBundleURLSchemes": ["landfinder"]
+            "CFBundleURLSchemes": [
+              "landfinder"
+            ]
           }
         ]
       }
@@ -37,7 +39,10 @@
               "scheme": "landfinder"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
@@ -46,7 +51,26 @@
     },
     "sdkVersion": "51.0.0",
     "plugins": [
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#1B3A4B",
+          "sounds": []
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e72a7a6f-b6a6-47e3-82e7-9be5a5be14ee"
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "e72a7a6f-b6a6-47e3-82e7-9be5a5be14ee"
+      }
+    },
+    "owner": "efreeson"
   }
 }
