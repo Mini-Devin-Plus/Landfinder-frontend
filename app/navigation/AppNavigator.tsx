@@ -1,11 +1,30 @@
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, LinkingOptions } from '@react-navigation/native';
 import { View, Text, StyleSheet } from 'react-native';
 import AuthNavigator from './AuthNavigator';
 import AppTabs from './AppTabs';
 import { useUser } from '../context/UserContext';
 import { BetaUserService } from '@shared/services/BetaUserService';
 import { colors } from '../theme/colors';
+
+const linking: LinkingOptions<any> = {
+  prefixes: ['landfinder://'],
+  config: {
+    screens: {
+      Home: {
+        screens: {
+          DealStatus: {
+            path: 'deal-status',
+            parse: {
+              dealId: (dealId: string) => dealId,
+              payment: (payment: string) => payment,
+            },
+          },
+        },
+      },
+    },
+  },
+};
 
 function LoadingScreen() {
   return (
@@ -25,7 +44,7 @@ export default function AppNavigator() {
   const isBetaUser = user ? (__DEV__ || BetaUserService.isBetaUser(user.id)) : false;
 
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={linking}>
       {!user ? (
         <AuthNavigator />
       ) : isBetaUser ? (

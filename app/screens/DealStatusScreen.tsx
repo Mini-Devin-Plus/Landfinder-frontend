@@ -10,7 +10,7 @@ const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
 type Props = {
   navigation: any;
-  route: { params: { dealId: string } };
+  route: { params: { dealId: string; payment?: string } };
 };
 
 const STEPS = ['INITIATED', 'PENDING_PAYMENT', 'FUNDED', 'CONFIRMED', 'COMPLETED'];
@@ -36,11 +36,20 @@ const STEP_DESC: Record<string, string> = {
 };
 
 export default function DealStatusScreen({ navigation, route }: Props) {
-  const { dealId } = route.params;
+  const { dealId, payment } = route.params;
   const { user } = useUser();
   const [deal, setDeal] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+
+  // Show payment result banner on arrival from Flutterwave redirect
+  useEffect(() => {
+    if (payment === 'success') {
+      Alert.alert('Payment Confirmed', 'Your funds are now secured. The seller has been notified.');
+    } else if (payment === 'failed') {
+      Alert.alert('Payment Failed', 'Your payment was not completed. You can retry from the deal screen.');
+    }
+  }, []);
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 

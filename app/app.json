@@ -13,14 +13,33 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.landfinder.app"
+      "bundleIdentifier": "com.landfinder.app",
+      "infoPlist": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": ["landfinder"]
+          }
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1B3A4B"
       },
-      "package": "com.landfinder.app"
+      "package": "com.landfinder.app",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "landfinder"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
