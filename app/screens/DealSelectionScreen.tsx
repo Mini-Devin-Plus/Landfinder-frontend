@@ -35,10 +35,20 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const appStateRef = useRef(AppState.currentState);
 
-  const escrowFee = Math.round(propertyPrice * 0.0075);
-  const commission = Math.round(propertyPrice * 0.015);
-  const escrowTotal = propertyPrice + commission + escrowFee;
-  const standardTotal = propertyPrice + commission;
+  const PROTECTION_RATE = 0.0085;
+  const BUYER_COMM_RATE = 0.015;
+  const STD_BUYER_RATE = 0.01;
+  const VAT = 0.075;
+
+  const protectionFee = Math.round(propertyPrice * PROTECTION_RATE);
+  const vatOnProtection = Math.round(protectionFee * VAT);
+  const buyerComm = Math.round(propertyPrice * BUYER_COMM_RATE);
+  const vatOnBuyerComm = Math.round(buyerComm * VAT);
+  const escrowTotal = propertyPrice + protectionFee + vatOnProtection;
+
+  const stdBuyerComm = Math.round(propertyPrice * STD_BUYER_RATE);
+  const vatOnStdBuyerComm = Math.round(stdBuyerComm * VAT);
+  const standardTotal = propertyPrice + stdBuyerComm + vatOnStdBuyerComm;
 
   useEffect(() => {
     (async () => {
@@ -128,7 +138,6 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
       if (dealType === 'escrow') {
         const paymentData = await api.post<any>('/deals/initiate-payment', {
           dealId: deal.id,
-          amount: escrowTotal,
         }, token || undefined);
 
         if (paymentData.paymentLink) {
@@ -203,9 +212,10 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
         <View style={styles.feeBreakdown}>
           <Text style={styles.feeTitle}>Fee Breakdown:</Text>
           <Text style={styles.feeItem}>Property Price: ₦{propertyPrice.toLocaleString()}</Text>
-          <Text style={styles.feeItem}>Commission (1.5%): ₦{commission.toLocaleString()}</Text>
-          <Text style={styles.feeItem}>Protection Fee (0.75%): ₦{escrowFee.toLocaleString()}</Text>
-          <Text style={styles.totalFee}>Total You Pay: ₦{escrowTotal.toLocaleString()}</Text>
+          <Text style={styles.feeItem}>Fund Protection (0.85%): ₦{protectionFee.toLocaleString()}</Text>
+          <Text style={styles.feeItem}>VAT on protection (7.5%): ₦{vatOnProtection.toLocaleString()}</Text>
+          <Text style={styles.totalFee}>Pay Now: ₦{escrowTotal.toLocaleString()}</Text>
+          <Text style={styles.feeNote}>+ ₦{(buyerComm + vatOnBuyerComm).toLocaleString()} platform fee deducted on completion</Text>
         </View>
         <View style={styles.features}>
           <Text style={styles.featureItem}>✓ Funds held securely by Flutterwave</Text>
@@ -230,7 +240,8 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
         <View style={styles.feeBreakdown}>
           <Text style={styles.feeTitle}>Fee Breakdown:</Text>
           <Text style={styles.feeItem}>Property Price: ₦{propertyPrice.toLocaleString()}</Text>
-          <Text style={styles.feeItem}>Commission (1.5%): ₦{commission.toLocaleString()}</Text>
+          <Text style={styles.feeItem}>Platform fee (1%): ₦{stdBuyerComm.toLocaleString()}</Text>
+          <Text style={styles.feeItem}>VAT (7.5%): ₦{vatOnStdBuyerComm.toLocaleString()}</Text>
           <Text style={styles.totalFee}>Total You Pay: ₦{standardTotal.toLocaleString()}</Text>
         </View>
         <View style={styles.features}>
@@ -297,6 +308,7 @@ const styles = StyleSheet.create({
   feeTitle: { fontSize: 14, fontWeight: '600', color: colors.text.primary, marginBottom: spacing.sm },
   feeItem: { fontSize: 12, color: colors.text.secondary, marginBottom: spacing.xs },
   totalFee: { fontSize: 14, fontWeight: '700', color: colors.text.primary, marginTop: spacing.xs },
+  feeNote: { fontSize: 11, color: colors.text.secondary, marginTop: spacing.xs, fontStyle: 'italic' },
   features: { marginTop: spacing.md },
   featureItem: { fontSize: 12, color: colors.text.primary, marginBottom: spacing.xs },
   proceedButton: { margin: spacing.xl, backgroundColor: colors.accent, paddingVertical: spacing.lg, borderRadius: borderRadius.sm, alignItems: 'center' },
