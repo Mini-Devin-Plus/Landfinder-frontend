@@ -31,6 +31,7 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
   const [loading, setLoading] = useState(false);
   const [kycVerified, setKycVerified] = useState<boolean | null>(null);
   const [sellerHasBank, setSellerHasBank] = useState<boolean | null>(null);
+  const [checking, setChecking] = useState(true);
   const [awaitingPayment, setAwaitingPayment] = useState(false);
   const [pendingDealId, setPendingDealId] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -55,15 +56,17 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
     (async () => {
       try {
         const token = await storage.getItem('sessionToken');
-        const kycData = await api.get<any>('/kyc/status', token || undefined);
+        const [kycData, bankCheck] = await Promise.all([
+          api.get<any>('/kyc/status', token || undefined),
+          api.get<any>(`/bank-accounts/check/${sellerId}`, token || undefined),
+        ]);
         setKycVerified(kycData.verificationStatus === 'Verified');
-        // Check if seller has bank account registered
-        const sellerData = await api.get<any>(`/users/${sellerId}`, token || undefined).catch(() => null);
-        // We optimistically allow — backend returns bank_account_required error if missing
-        setSellerHasBank(true);
+        setSellerHasBank(bankCheck.hasAccount);
       } catch {
         setKycVerified(false);
-        setSellerHasBank(true);
+        setSellerHasBank(true); // fail open so buyer isn't blocked by network error
+      } finally {
+        setChecking(false);
       }
     })();
   }, []);
@@ -174,6 +177,36 @@ export default function DealSelectionScreen({ navigation, route }: Props) {
       setLoading(false);
     }
   };
+
+  if (checking) {
+    return (
+      <View style={styles.awaitingContainer}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.awaitingDesc}>Checking deal eligibility...</Text>
+      </View>
+    );
+  }
+
+  if (sellerHasBank === false) {
+    return (
+      <View style={styles.awaitingContainer}>
+        <Text style={{ fontSize: 48, marginBottom: spacing.lg }}>🏦</Text>
+        <Text style={styles.awaitingTitle}>Seller Not Ready</Text>
+        <Text style={styles.awaitingDesc}>
+          This seller has not registered their bank account yet. They must add their bank details before a deal can be created.
+        </Text>
+        <Text style={styles.awaitingDesc}>
+          Please contact the seller via chat and ask them to add their bank account in the app.
+        </Text>
+        <TouchableOpacity
+          style={styles.awaitingCheck}
+          onPress={() => navigation.goBack()}
+        >
+          <Text style={styles.awaitingCheckText}>Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   if (awaitingPayment && pendingDealId) {
     return (
