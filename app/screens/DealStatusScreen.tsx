@@ -41,6 +41,11 @@ export default function DealStatusScreen({ navigation, route }: Props) {
   const [deal, setDeal] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [checklist, setChecklist] = useState<any>(null);
+  const [checklistState, setChecklistState] = useState({ documentsReviewed: false, inspectionDone: false, termsAgreed: false });
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [submittingChecklist, setSubmittingChecklist] = useState(false);
 
   // Show payment result banner on arrival from Flutterwave redirect
   useEffect(() => {
@@ -56,10 +61,21 @@ export default function DealStatusScreen({ navigation, route }: Props) {
   const loadDeal = useCallback(async () => {
     try {
       const token = await storage.getItem('sessionToken');
-      const data = await api.get<any>(`/deals/${dealId}`, token || undefined);
-      setDeal(data);
-      // Stop polling once we move past PENDING_PAYMENT
-      if (data.status !== 'PENDING_PAYMENT' && pollRef.current) {
+      const [dealData, docsData] = await Promise.all([
+        api.get<any>(`/deals/${dealId}`, token || undefined),
+        api.get<any>(`/deals/${dealId}/documents`, token || undefined).catch(() => ({ documents: [], checklist: null }))
+      ]);
+      setDeal(dealData);
+      setDocuments(docsData.documents || []);
+      if (docsData.checklist) {
+        setChecklist(docsData.checklist);
+        setChecklistState({
+          documentsReviewed: docsData.checklist.documents_reviewed || false,
+          inspectionDone: docsData.checklist.inspection_done || false,
+          termsAgreed: docsData.checklist.terms_agreed || false,
+        });
+      }
+      if (dealData.status !== 'PENDING_PAYMENT' && pollRef.current) {
         clearInterval(pollRef.current);
         pollRef.current = null;
       }
@@ -95,6 +111,41 @@ export default function DealStatusScreen({ navigation, route }: Props) {
     }
   };
 
+  const uploadDocument = async () => {
+    Alert.prompt(
+      'Upload Document',
+      'Paste the document URL (from your file upload):',
+      async (url) => {
+        if (!url?.trim()) return;
+        setUploadingDoc(true);
+        try {
+          const token = await storage.getItem('sessionToken');
+          await api.post(`/deals/${dealId}/documents`, { fileUrl: url.trim(), documentType: 'title_deed', label: 'Title Document' }, token || undefined);
+          await loadDeal();
+        } catch (err: any) {
+          Alert.alert('Error', err.message || 'Failed to upload document');
+        } finally {
+          setUploadingDoc(false);
+        }
+      },
+      'plain-text'
+    );
+  };
+
+  const submitChecklist = async () => {
+    setSubmittingChecklist(true);
+    try {
+      const token = await storage.getItem('sessionToken');
+      await api.post(`/deals/${dealId}/checklist`, checklistState, token || undefined);
+      await loadDeal();
+      Alert.alert('Checklist Submitted', 'The seller has been notified that you are ready.');
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Failed to submit checklist');
+    } finally {
+      setSubmittingChecklist(false);
+    }
+  };
+
   const isBuyer = deal?.buyer_id === user?.id;
   const isSeller = deal?.seller_id === user?.id;
   const status = deal?.status || 'INITIATED';
@@ -102,7 +153,13 @@ export default function DealStatusScreen({ navigation, route }: Props) {
 
   const getNextAction = () => {
     if (status === 'INITIATED' && isBuyer) return { label: 'Fund Deal', next: 'PENDING_PAYMENT' };
-    if (status === 'FUNDED' && isSeller) return { label: 'Confirm Receipt', next: 'CONFIRMED' };
+    if (status === 'FUNDED' && isSeller) {
+      const checklistDone = checklist?.documents_reviewed && checklist?.terms_agreed;
+      const hasDocs = documents.length > 0;
+      if (!hasDocs) return null; // must upload docs first
+      if (!checklistDone) return null; // must wait for buyer checklist
+      return { label: 'Confirm Receipt', next: 'CONFIRMED' };
+    }
     if (status === 'CONFIRMED' && isBuyer) return { label: 'Complete Deal', next: 'COMPLETED' };
     return null;
   };
@@ -202,6 +259,74 @@ export default function DealStatusScreen({ navigation, route }: Props) {
         </View>
       </View>
 
+      {/* Documents & Checklist — shown when FUNDED */}
+      {status === 'FUNDED' && (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Documents & Checklist</Text>
+
+          {/* Seller: upload documents */}
+          {isSeller && (
+            <View style={styles.docsSection}>
+              <Text style={styles.docsSectionLabel}>Your Documents ({documents.length} uploaded)</Text>
+              {documents.map((doc: any) => (
+                <View key={doc.id} style={styles.docRow}>
+                  <Text style={styles.docIcon}>📄</Text>
+                  <Text style={styles.docLabel}>{doc.label || doc.document_type}</Text>
+                </View>
+              ))}
+              <TouchableOpacity style={styles.uploadButton} onPress={uploadDocument} disabled={uploadingDoc}>
+                <Text style={styles.uploadButtonText}>{uploadingDoc ? 'Uploading...' : '+ Upload Document'}</Text>
+              </TouchableOpacity>
+              {documents.length === 0 && (
+                <Text style={styles.docsHint}>Upload at least 1 document (title deed, survey, etc.) before the buyer can confirm.</Text>
+              )}
+            </View>
+          )}
+
+          {/* Buyer: checklist */}
+          {isBuyer && (
+            <View style={styles.docsSection}>
+              <Text style={styles.docsSectionLabel}>Your Checklist</Text>
+              {documents.length === 0 ? (
+                <Text style={styles.docsHint}>Waiting for seller to upload documents...</Text>
+              ) : (
+                <>
+                  {([
+                    { key: 'documentsReviewed', label: 'I have reviewed all uploaded documents' },
+                    { key: 'inspectionDone', label: 'Physical inspection completed (optional)' },
+                    { key: 'termsAgreed', label: 'I agree to the deal terms and conditions' },
+                  ] as { key: keyof typeof checklistState; label: string }[]).map(item => (
+                    <TouchableOpacity
+                      key={item.key}
+                      style={styles.checkRow}
+                      onPress={() => setChecklistState(prev => ({ ...prev, [item.key]: !prev[item.key] }))}
+                    >
+                      <View style={[styles.checkbox, checklistState[item.key] && styles.checkboxChecked]}>
+                        {checklistState[item.key] && <Text style={styles.checkmark}>✓</Text>}
+                      </View>
+                      <Text style={styles.checkLabel}>{item.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity
+                    style={[styles.uploadButton, (!checklistState.documentsReviewed || !checklistState.termsAgreed) && styles.uploadButtonDisabled]}
+                    onPress={submitChecklist}
+                    disabled={submittingChecklist || !checklistState.documentsReviewed || !checklistState.termsAgreed}
+                  >
+                    <Text style={styles.uploadButtonText}>{submittingChecklist ? 'Submitting...' : checklist ? 'Update Checklist' : 'Submit Checklist'}</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          )}
+
+          {/* Status summary for both parties */}
+          <View style={styles.gateStatus}>
+            <Text style={[styles.gateItem, documents.length > 0 && styles.gateItemDone]}>📄 Documents: {documents.length > 0 ? `${documents.length} uploaded ✓` : 'Pending'}</Text>
+            <Text style={[styles.gateItem, checklist?.documents_reviewed && checklist?.terms_agreed && styles.gateItemDone]}>✅ Buyer checklist: {checklist?.documents_reviewed && checklist?.terms_agreed ? 'Complete ✓' : 'Pending'}</Text>
+          </View>
+        </View>
+      )}
+
       {/* Action Button */}
       {nextAction && (
         <TouchableOpacity
@@ -290,4 +415,21 @@ const styles = StyleSheet.create({
   pendingBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary + '12', padding: spacing.md, paddingHorizontal: spacing.xl, gap: spacing.md },
   pendingBannerText: { flex: 1, fontSize: 13, color: colors.primary, fontWeight: '500' },
   pendingRefresh: { fontSize: 13, color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' },
+  docsSection: { marginBottom: spacing.md },
+  docsSectionLabel: { fontSize: 14, fontWeight: '600', color: colors.text.primary, marginBottom: spacing.sm },
+  docRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  docIcon: { fontSize: 18, marginRight: spacing.sm },
+  docLabel: { fontSize: 14, color: colors.text.primary, flex: 1 },
+  uploadButton: { backgroundColor: colors.primary, paddingVertical: spacing.md, borderRadius: borderRadius.sm, alignItems: 'center', marginTop: spacing.md },
+  uploadButtonDisabled: { backgroundColor: colors.gray[400] },
+  uploadButtonText: { color: colors.surface, fontSize: 14, fontWeight: '600' },
+  docsHint: { fontSize: 13, color: colors.text.secondary, fontStyle: 'italic', marginTop: spacing.sm, lineHeight: 18 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm },
+  checkbox: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: colors.border, marginRight: spacing.md, justifyContent: 'center', alignItems: 'center' },
+  checkboxChecked: { backgroundColor: colors.accent, borderColor: colors.accent },
+  checkmark: { color: colors.surface, fontSize: 13, fontWeight: '700' },
+  checkLabel: { fontSize: 14, color: colors.text.primary, flex: 1, lineHeight: 20 },
+  gateStatus: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
+  gateItem: { fontSize: 13, color: colors.text.secondary, marginBottom: spacing.xs },
+  gateItemDone: { color: colors.accent, fontWeight: '600' },
 });
