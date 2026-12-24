@@ -1652,3 +1652,465 @@ Footer Legal column now has 9 links. All documents cross-reference each other. A
 ---
 
 *Last updated: Session 24 — Phase 3.7 (deal payment confirmation) complete. All 10 legal documents complete. Next: Phase 3.8 — Deep Link Handling.*
+
+---
+
+## Session 25 — Phase 3.8: Deep Link Handling + Phase 3.9: KYC Gate on Deal Creation
+
+### What Was Done
+
+**Phase 3.8 — Deep Link Handling**
+
+*Problem:* After Flutterwave payment, the redirect URL `landfinder://deal-status?dealId=...&payment=success` had nowhere to go — Expo deep linking was not configured.
+
+*`app/app.json` changes:*
+- Added `scheme: "landfinder"` to Expo config
+- Added `expo-notifications` plugin
+- Added `extra.eas.projectId: "e72a7a6f-b6a6-47e3-82e7-9be5a5be14ee"`
+- Added iOS `CFBundleURLSchemes: ["landfinder"]`
+- Added Android `intentFilters` for `landfinder://` scheme
+
+*`app/navigation/AppNavigator.tsx` changes:*
+- Added `Linking.addEventListener('url', ...)` to handle deep links when app is already open
+- Added `Linking.getInitialURL()` to handle cold-start deep links
+- URL parser extracts `dealId` and `payment` params from `landfinder://deal-status?...`
+- Navigates to `DealStatus` screen with correct params
+
+*EAS Project:*
+- EAS project ID: `e72a7a6f-b6a6-47e3-82e7-9be5a5be14ee` (account: `efreeson`)
+- `notificationService.ts` updated to pass `projectId` to `getExpoPushTokenAsync()`
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Frontend | `deep-link-commit` | Phase 3.8: Deep link handling for Flutterwave redirect + EAS project config |
+
+---
+
+**Phase 3.9 — KYC Gate on Deal Creation**
+
+*Rule:* Buyers don't need KYC. Agents/Sellers/Landlords must complete KYC before creating deals.
+
+*`DealSelectionScreen.tsx` changes:*
+- On mount: fetches `GET /kyc/status` to check `verificationStatus`
+- If user is Agent/Seller/Landlord and not Verified → shows Alert with "Verify Now" CTA → navigates to `KYCConsent`
+- Buyers bypass this check entirely
+
+---
+
+## Session 26 — Subscription Gate for KYC + 4-Plan Pricing Page
+
+### What Was Done
+
+**Subscription Gate**
+
+*Rule:* Agents/Sellers/Landlords must subscribe before KYC. Two plans:
+- Agent Standard: ₦9,500/month
+- Agent Pro: ₦22,000/month
+
+*Database:*
+- New `subscriptions` table: `id, user_id, plan, status (ACTIVE/EXPIRED/CANCELLED), flw_tx_ref, initiated_at, expires_at, created_at`
+- SQL run in Supabase, then `npx prisma db push --accept-data-loss`
+
+*Backend — `src/routes/subscriptions.ts`:*
+- `GET /subscriptions/status` — returns active subscription or null
+- `POST /subscriptions/initiate` — creates Flutterwave payment link for subscription
+- `GET /subscriptions/callback` — verifies FLW payment, activates subscription (sets `expires_at = now + 30 days`), deep-links back to app
+
+*`src/routes/kyc.ts` updated:*
+- `POST /kyc/consent` and `POST /kyc/initiate-agent` both check for active subscription before proceeding
+- Returns `subscription_required` error if no active sub
+
+*`src/index.ts`:*
+- Registered `subscriptionRoutes` at `/subscriptions`
+
+*Frontend — `KYCConsentScreen.tsx`:*
+- On mount: calls `GET /subscriptions/status`
+- If no active subscription → shows blocking "Subscription Required" screen with "Subscribe Now" button → navigates to `SubscriptionScreen`
+- If subscribed → shows normal KYC consent flow
+
+**4-Plan Pricing Page**
+
+Updated `landfinder-web/src/pages/pricing.astro` from 3 plans to 4:
+| Plan | Price | Notes |
+|------|-------|-------|
+| Free | ₦0 | Buyers/tenants only |
+| Agent Starter | ₦0 | 2 free listings, Unverified status |
+| Agent Standard | ₦9,500/mo | KYC + verified badge |
+| Agent Pro | ₦22,000/mo | Unlimited + MarketPilot Facebook/Instagram promotion |
+
+Transaction fee corrected to: 0.85% fund protection + 1.5% buyer + 3% seller + 7.5% VAT.
+
+**Agent Starter Free Pack**
+
+*Rule:* Agents get 2 free listings without subscription. These get `verified_status = 'Unverified'`. At 3+ listings, backend returns `starter_limit_reached` error.
+
+*`POST /properties` updated:*
+- Checks for active subscription
+- If no sub: counts existing listings — if ≥ 2, returns `starter_limit_reached` error
+- If < 2: creates listing with `verified_status = 'Unverified'`, sets `isStarterListing = true`
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Backend | various | Subscription gate, subscriptions route, KYC subscription check, starter pack limit |
+| Frontend | various | KYCConsentScreen subscription gate, pricing page 4 plans |
+| Landing | various | 4-plan pricing page |
+
+---
+
+## Session 27 — Phase 4.1: Push Notifications + Phase 4.2: Deal Documents/Checklist
+
+### What Was Done
+
+**Phase 4.1 — Push Notifications (EAS)**
+- EAS project confirmed: `e72a7a6f-b6a6-47e3-82e7-9be5a5be14ee` (account: `efreeson`)
+- `expo-notifications` plugin confirmed in `app.json`
+- `notificationService.ts` passes `projectId` to `getExpoPushTokenAsync()`
+- `UserContext` calls `registerPushToken` on login and session restore
+- Backend `NotificationService` already complete from Phase 2.7
+
+**Phase 4.2 — Deal Documents & Checklist**
+
+*Database (SQL in Supabase + prisma db push):*
+- New `deal_documents` table: `id, deal_id, uploaded_by, document_type, file_url, label, created_at`
+- New `deal_checklist` table: `id, deal_id, buyer_id, documents_reviewed, inspection_done, terms_agreed, submitted_at` — unique on `(deal_id, buyer_id)`
+
+*Backend — `src/routes/deals.ts` additions:*
+- `GET /deals/:id/documents` — returns documents + checklist for the deal
+- `POST /deals/:id/documents` — seller uploads a document URL (only when status = FUNDED)
+- `POST /deals/:id/checklist` — buyer submits checklist (only when status = FUNDED)
+- `PATCH /deals/:id` FUNDED→CONFIRMED gate: seller must have ≥1 doc AND buyer must have `documentsReviewed + termsAgreed = true`
+- Notifications sent: seller notified when buyer submits checklist, buyer notified when seller uploads doc
+
+*Frontend — `DealStatusScreen.tsx` updated:*
+- Loads documents + checklist alongside deal data
+- Seller view (when FUNDED): document list + "Upload Document" button (uses `Alert.prompt` for URL input)
+- Buyer view (when FUNDED): checklist ticks (Documents Reviewed / Inspection Done / Terms Agreed), Submit Checklist button
+- Gate status summary: shows doc count + checklist completion status
+- Both seller and buyer see the gate summary
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Backend | various | Phase 4.2: deal_documents + deal_checklist tables, documents/checklist endpoints, FUNDED→CONFIRMED gate |
+| Frontend | various | Phase 4.2: DealStatusScreen documents + checklist UI |
+
+---
+
+## Session 28 — Phase 4.6: Commission & Payouts (Full Implementation)
+
+### What Was Done
+
+This was the largest single phase — full end-to-end commission and split payment system.
+
+**Commission Structure Decided:**
+| Fee | Rate | When |
+|-----|------|------|
+| Fund protection fee | 0.85% | Upfront (non-refundable) |
+| VAT on protection | 7.5% of fee | Upfront |
+| Buyer commission | 1.5% | On completion |
+| VAT on buyer commission | 7.5% | On completion |
+| Seller commission | 3% | On completion |
+| VAT on seller commission | 7.5% | On completion |
+| Standard deal buyer | 1% | On completion |
+| Standard deal seller | 2% | On completion |
+
+**Database:**
+- New `seller_bank_accounts` table: `id, user_id, bank_code, bank_name, account_number, account_name, flw_subaccount_id, is_verified, created_at, updated_at`
+- SQL run in Supabase, then `npx prisma db push`
+
+**Backend — `src/services/CommissionService.ts` (new file):**
+- `calculateFundProtectionFees(amount)` — all rates, returns full breakdown object
+- `calculateStandardFees(amount)` — standard rates, returns full breakdown object
+- All amounts rounded to nearest naira
+
+**Backend — `src/routes/bankAccounts.ts` (new file):**
+- `GET /bank-accounts/check/:userId` — returns `{ hasAccount, bankName }` (no sensitive data)
+- `GET /bank-accounts/me` — current user's saved account
+- `GET /bank-accounts/banks` — Nigerian banks list from Flutterwave
+- `POST /bank-accounts/resolve` — verify account number via FLW, returns account name
+- `POST /bank-accounts` — save bank account + programmatically create FLW subaccount, stores `flw_subaccount_id`
+
+**Backend — `src/routes/deals.ts` updated:**
+- `POST /deals` — blocks if seller has no bank account (`bank_account_required` error)
+- `POST /deals/initiate-payment` — uses CommissionService, includes FLW split config with seller subaccount
+- `PATCH /deals/:id` on COMPLETED — triggers FLW Transfer API payout to seller's bank account automatically
+
+**Backend — `src/index.ts`:**
+- Registered `bankAccountRoutes` at `/bank-accounts`
+
+**Frontend — `BankAccountScreen.tsx` (new screen):**
+- Bank dropdown with search (from `GET /bank-accounts/banks`)
+- Account number input (10 digits)
+- "Verify" button → `POST /bank-accounts/resolve` → shows resolved account name
+- "Save Bank Account" → `POST /bank-accounts`
+- Shows existing account if already saved, with "Change" option
+
+**Frontend — `DealSelectionScreen.tsx` updated:**
+- On mount: parallel fetch of KYC status + `GET /bank-accounts/check/:sellerId`
+- Loading screen: "Checking deal eligibility..."
+- Blocking screen with 🏦 icon if seller has no bank account — tells buyer to contact seller via chat
+- Fails open on network error (sets `sellerHasBank = true`) to avoid blocking legitimate deals
+- Fee breakdown shows exact naira amounts for both deal types
+
+**Frontend — `DealStatusScreen.tsx` updated:**
+- On COMPLETED: payout summary card
+  - Buyer: total paid breakdown (property + protection fee + VAT + platform fee)
+  - Seller: "You will receive ₦X within 24hrs" with full deduction breakdown
+
+**Frontend — `CreatePropertyScreen.tsx` updated:**
+- After property created, checks `GET /bank-accounts/me`
+- If no bank account → Alert prompts "Add Now" → `BankAccountScreen` or "Later"
+
+**Frontend — `HomeStack.tsx` updated:**
+- `BankAccount: undefined` added to param list
+- `BankAccountScreen` registered
+
+**Legal pages updated:**
+- `fund-protection.astro` — updated to 0.85%, full VAT breakdown table, cancellation policy, 24hr payout timeline
+- `pricing.astro` — correct fee footnote
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Backend | `b25022a` | Phase 4.6: CommissionService, bankAccounts route, deals split payment + payout |
+| Frontend | `8d4d0ec` | Phase 4.6: BankAccountScreen, DealSelection seller bank check, DealStatus payout summary |
+| Landing | various | fund-protection.astro fee update, pricing.astro fee footnote |
+
+---
+
+## Session 29 — Phase 4.4: Agent Dashboard
+
+### What Was Done
+
+**Backend — `src/routes/agentDashboard.ts` (new file):**
+- `GET /agent/dashboard` — gated to Agent/Seller/Landlord roles
+- Returns:
+  - `listingStats`: total, verified, pending, unverified counts
+  - `dealStats`: total, initiated, funded, confirmed, completed, cancelled counts + `totalValue` (sum of completed deals)
+  - `recentDeals`: last 5 deals with property title/location + buyer name
+
+**Backend — `src/index.ts`:**
+- Registered `agentDashboardRoutes` at `/agent/dashboard`
+
+**Frontend — `AgentDashboardScreen.tsx` (new screen):**
+- Greeting with agent's first name
+- Listing stats row: 4 stat cards (Total / Verified / Pending / Unverified)
+- "+ New Listing" button → navigates to `CreateProperty`
+- Deal stats row: 4 stat cards (Total / Funded / Completed / Cancelled)
+- Total completed value banner (shown only when > 0)
+- Recent deals list: property title, location, deal type, buyer name, amount, status badge
+- Tap any deal → navigates to `DealStatus`
+- Pull-to-refresh via `RefreshControl`
+- Refreshes on every tab focus via `useFocusEffect`
+
+**Frontend — `AppTabs.tsx` updated:**
+- "Dashboard" tab with bar-chart icon added
+- Tab is **only visible** when logged-in user is Agent/Seller/Landlord
+- Buyers never see the Dashboard tab
+
+**Frontend — `HomeStack.tsx` updated:**
+- `AgentDashboard: undefined` added to param list
+- `AgentDashboardScreen` registered
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Backend | `0428f91` | Phase 4.4: Agent Dashboard — GET /agent/dashboard endpoint |
+| Frontend | `cd615ea` | Phase 4.4: Agent Dashboard screen + tab (agents/sellers/landlords only) |
+
+---
+
+## Session 30 — Pricing Page Cleanup
+
+### What Was Done
+
+**Agent Starter card — de-harshened:**
+- Removed red border (`border-2 border-red-300`) from card
+- Removed red banner with 🚩 icon and "Unverified Listings" heading
+- Removed "Upgrade to Verified" second CTA button
+- Replaced with a small, quiet grey note: *"Note: listings on this plan will display an unverified flag to buyers. Upgrade to Agent Standard to remove it."*
+- The red flags still appear on actual property listings in the app (via `verified_status: 'Unverified'`) — they just don't appear on the pricing card itself
+
+**Agent Pro card — cleaned up:**
+- Removed "Priority support" — vague, undeliverable without a dedicated support system
+- Removed "Team sub-accounts (coming soon)" — never promise unbuilt features on a pricing page
+
+**Root cause of previous non-deployment:**
+- `landfinder-web/` has its own separate git repo (`landfinder-web.git`) — changes must be committed and pushed there, not to `Landfinder-frontend.git`
+- Cloudflare Pages watches `landfinder-web.git` and auto-deploys on push to `main`
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Landing (`landfinder-web.git`) | `744bc1e` | Pricing: soften Agent Starter card, remove Priority Support + Team sub-accounts from Pro |
+
+---
+
+## Session 31 — Phase 4.5: Bedrooms Search Filter
+
+### What Was Done
+
+**Backend — `src/routes/properties.ts` updated:**
+- `GET /properties` now accepts `minBedrooms` query param
+- Filters with `bedrooms >= parseInt(minBedrooms)` using Prisma `gte`
+
+**Frontend — `HomeScreen.tsx` updated:**
+- Added `BEDROOM_OPTIONS` constant: `[Any, Studio (0), 1+, 2+, 3+, 4+]`
+- Added `minBedrooms` state (default `''` = Any)
+- `loadProperties` now accepts and passes `minBedrooms` param
+- New "Beds:" filter row below the existing chips row:
+  ```
+  Beds:  [Any]  [Studio]  [1+]  [2+]  [3+]  [4+]
+  ```
+- Active bedroom chip highlights in navy
+- Bedroom filter counts toward `activeFiltersCount`
+- "Clear all filters" resets `minBedrooms` to `''`
+- `useEffect` dependency array includes `minBedrooms`
+
+**Note:** All other search filters (type, verified, price range, text search) were already built in Phase 2.8. Phase 4.5 was already complete for those — bedrooms was the only missing filter.
+
+### Commits
+| Repo | Commit | Message |
+|---|---|---|
+| Backend | `df498dd` | Phase 4.5: Add minBedrooms filter to GET /properties |
+| Frontend | `dc312ae` | Phase 4.5: Add bedrooms filter chip row to HomeScreen |
+
+---
+
+## Current State of the Project (Updated — Session 31)
+
+### Deployments Live
+| Service | URL | Status |
+|---------|-----|--------|
+| Backend API | `https://api.landfinder.ng` | ✅ Live |
+| Admin Portal | `https://admin.landfinder.ng` | ✅ Live |
+| Landing Site | `https://landfinder.ng` | ✅ Live |
+| R2 CDN | `https://cdn.landfinder.ng` | ✅ Live |
+| Fly.io Machine | `849245c22246d8` (lhr) | ✅ Running |
+
+### Supabase Tables (17 total)
+`users`, `otp_sessions`, `user_sessions`, `properties`, `reviews`, `deals`, `kyc_sessions`, `chat_rooms`, `chat_participants`, `messages`, `push_tokens`, `notifications`, `saved_properties`, `subscriptions`, `seller_bank_accounts`, `deal_documents`, `deal_checklist`
+
+### Backend Routes
+| Prefix | Endpoints |
+|--------|-----------|
+| `/auth` | send-otp, verify-otp, logout |
+| `/users` | GET /me, PATCH /me, GET /:id |
+| `/properties` | GET / (search, type, verified, minPrice, maxPrice, minBedrooms, agentId), GET /:id, POST /, POST /:id/save, DELETE /:id/save, GET /saved |
+| `/kyc` | consent, initiate-agent, property/initiate, property/confirm-payment, property/status/:id, rent-verification/initiate, rent-verification/confirm-payment, rent-verification/status/:id, webhook |
+| `/deals` | GET /, GET /:id, POST /, PATCH /:id, POST /initiate-payment, GET /payment-redirect, GET /verify-payment, GET /:id/documents, POST /:id/documents, POST /:id/checklist |
+| `/chat` | POST /rooms, GET /rooms, GET /rooms/:id/messages, POST /rooms/:id/messages + Socket.io |
+| `/reviews` | POST /, GET /agent/:agentId |
+| `/notifications` | POST /register-token, GET /, PATCH /:id/read, PATCH /read-all |
+| `/admin` | GET /users, POST /users/:id/suspend, POST /users/:id/activate |
+| `/upload` | POST /presign |
+| `/subscriptions` | GET /status, POST /initiate, GET /callback |
+| `/bank-accounts` | GET /me, GET /banks, POST /resolve, POST /, GET /check/:userId |
+| `/agent/dashboard` | GET / |
+
+### Completed Phases
+| Phase | Description | Status |
+|-------|-------------|--------|
+| 0 | Project foundation, Metro fix, mock data | ✅ |
+| 1 | Supabase + Fastify backend, Fly.io deploy | ✅ |
+| 2.1 | Property listings real API | ✅ |
+| 2.2 | Agent KYC (CoreID NIN + Face + Liveness) | ✅ |
+| 2.3 | Property verification (Flutterwave payments) | ✅ |
+| 2.4 | GoldTierService (auto-upgrade on 10 deals + 4.5★) | ✅ |
+| 2.5 | Deals frontend + Flutterwave payment link | ✅ |
+| 2.6 | Reviews & Ratings | ✅ |
+| 2.7 | Push notifications (Expo + in-app) | ✅ |
+| 2.8 | Property search & filters (type, verified, price) | ✅ |
+| 2.9 | Rent Verification (3-tier, Flutterwave) | ✅ |
+| 3.1 | Real-time chat (Socket.io) | ✅ |
+| 3.2 | Profile Screen (real API, tier badge, deals history) | ✅ |
+| 3.3 | Saved Properties (save/unsave, saved list) | ✅ |
+| 3.4 | Admin User Management (real backend, suspend/activate) | ✅ |
+| 3.5 | Cloudflare R2 image upload (presigned URLs, direct upload) | ✅ |
+| 3.6 | Property image gallery (swipeable, dot indicators) | ✅ |
+| 3.6.5 | Domain wiring (landfinder.ng, all 5 subdomains) | ✅ |
+| 3.7 | Deal payment confirmation flow (FLW redirect + polling) | ✅ |
+| 3.8 | Deep link handling (landfinder:// scheme, EAS config) | ✅ |
+| 3.9 | KYC gate on deal creation | ✅ |
+| 4.1 | Push notifications EAS project config | ✅ |
+| 4.2 | Deal documents & checklist (FUNDED→CONFIRMED gate) | ✅ |
+| 4.4 | Agent Dashboard (listing stats, deal stats, recent deals) | ✅ |
+| 4.5 | Search filters — bedrooms (minBedrooms param) | ✅ |
+| 4.6 | Commission & Payouts (CommissionService, bank accounts, FLW split, auto payout) | ✅ |
+
+### Next Phases
+| Phase | Description |
+|-------|-------------|
+| 4.7 | Web push notifications |
+| 4.8 | Reviews & Trust Score display on AgentProfileScreen |
+| 4.9 | Property edit/delete (agents manage existing listings) |
+| 5.0 | Dispute resolution flow (DISPUTED status UI) |
+| 5.1 | Referral / invite system for beta user growth |
+
+### Key Architecture Notes
+- **KYC gate chain:** Agents/Sellers/Landlords: Subscribe → KYC → can list/deal. Buyers: no KYC needed.
+- **Starter pack:** 2 free listings allowed without subscription, marked `Unverified`, red flag shown to buyers on the listing card (not on pricing page).
+- **Commission structure:** Fund protection 0.85% (non-refundable upfront) + 1.5% buyer on completion + 3% seller on completion + 7.5% VAT on all fees. Standard: 1% buyer + 2% seller + VAT.
+- **Seller bank:** Collected at deal creation time (not registration). Programmatic FLW subaccount created per seller. Backend blocks deal creation if seller has no bank.
+- **NO ESCROW LANGUAGE:** Always "Fund Protection" — not CBN-licensed escrow.
+- **Deep link scheme:** `landfinder://` — payment redirect goes to `landfinder://deal-status?dealId=xxx&payment=success`
+- **PRISMA SCHEMA ISSUE:** `fsReplace` consistently corrupts `model X {` declarations. Always rewrite entire `schema.prisma` using `fsWrite create`.
+- **Supabase workflow:** Always run SQL in Supabase dashboard first, then `npx prisma db push --accept-data-loss` to sync.
+
+### Three Separate Git Repos
+| Repo | Local Path | GitHub |
+|------|-----------|--------|
+| Frontend | `C:\VerifyHomeApp` | `Landfinder-frontend.git` |
+| Admin | `C:\VerifyHomeApp\admin-web` | `Landfinder-Admin-Web.git` (own `.git`) |
+| Backend | `C:\VerifyHomeBackend` | `Landfinder-backend.git` |
+| Landing | `C:\VerifyHomeApp\landfinder-web` | `landfinder-web.git` (own `.git`) |
+
+### Fly CLI
+Always use: `set FLY_NO_UPDATE_CHECK=1 && C:\Users\user\.fly\bin\fly.exe deploy --app landfinder-api`
+
+### Fly.io Secrets (All Set)
+| Secret | Value |
+|--------|-------|
+| `DATABASE_URL` | Supabase session pooler |
+| `TERMII_API_KEY` | Set |
+| `TERMII_SENDER_ID` | `LandFinder` (pending approval) |
+| `TERMII_BASE_URL` | Set |
+| `COREID_CLIENT_ID` | `G92EKWW53AZNLI8QQ7BZ` |
+| `COREID_SECRET_KEY` | Set |
+| `COREID_BASE_URL` | `https://api.qoreid.com` |
+| `COREID_WEBHOOK_SECRET` | `e29055f2bfed4865ebc120091a6bd618` |
+| `FLW_SECRET_KEY` | Set (live key, prefix `FLWSECK`) |
+| `ADMIN_KEY` | `lf-admin-k9x2mQ7vRpN4wZ8jYtE3bL6sA1cU5hD0` |
+| `R2_ACCOUNT_ID` | `efc8e0a4edbc3b546eead1f38a7d88c3` |
+| `R2_ACCESS_KEY_ID` | `e4a78fb66b5c3b4f6aacf8327285c8b8` |
+| `R2_SECRET_ACCESS_KEY` | Set |
+| `R2_BUCKET` | `landfinder-images` |
+| `R2_PUBLIC_URL` | `https://cdn.landfinder.ng` |
+
+### Flutterwave Keys
+| Key | Value |
+|-----|-------|
+| Public Key | `FLWPUBK-06d5117607aa2b7e4933397d4433b2c7-X` |
+| Secret Key | On Fly.io as `FLW_SECRET_KEY` |
+
+### EAS / Expo
+| Item | Value |
+|------|-------|
+| EAS Project ID | `e72a7a6f-b6a6-47e3-82e7-9be5a5be14ee` |
+| EAS Account | `efreeson` |
+| Deep link scheme | `landfinder://` |
+
+### ⏳ Pending Items
+| Item | Details | Blocked By |
+|------|---------|------------|
+| Termii `LandFinder` Sender ID | In review — submitted with `landfinder.ng` | Termii review team |
+| Korapay Landfinder approval | Email sent to `ayodeji@korapay.com` | Kora reply |
+| Silver tier KYC (BVN) | Deferred until Kora approves Landfinder | Kora approval |
+| CoreID webhook URL | Update to `api.landfinder.ng/kyc/webhook` in CoreID dashboard | User action |
+| R2 rate limiting | Dev URL still works as fallback — cdn.landfinder.ng is primary | None (done) |
+
+---
+
+*Last updated: Session 31 — Phase 4.5 bedrooms filter complete. Next: Phase 4.7 — Web push notifications.*
