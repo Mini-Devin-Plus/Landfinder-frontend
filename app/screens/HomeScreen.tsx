@@ -18,6 +18,15 @@ const PRICE_PRESETS = [
   { label: '> ₦100M', min: '100000000', max: '' },
 ];
 
+const BEDROOM_OPTIONS = [
+  { label: 'Any', value: '' },
+  { label: 'Studio', value: '0' },
+  { label: '1+', value: '1' },
+  { label: '2+', value: '2' },
+  { label: '3+', value: '3' },
+  { label: '4+', value: '4' },
+];
+
 export default function HomeScreen() {
   const navigation = useNavigation<any>();
   const { user: currentUser } = useUser();
@@ -29,11 +38,12 @@ export default function HomeScreen() {
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [pricePreset, setPricePreset] = useState(0);
   const [showPriceMenu, setShowPriceMenu] = useState(false);
+  const [minBedrooms, setMinBedrooms] = useState('');
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadProperties = useCallback(async (
-    search: string, type: FilterType, verified: boolean, preset: number
+    search: string, type: FilterType, verified: boolean, preset: number, bedrooms: string
   ) => {
     setLoading(true);
     try {
@@ -44,6 +54,7 @@ export default function HomeScreen() {
       const { min, max } = PRICE_PRESETS[preset];
       if (min) params.set('minPrice', min);
       if (max) params.set('maxPrice', max);
+      if (bedrooms) params.set('minBedrooms', bedrooms);
       const query = params.toString();
       const data = await api.get<any[]>(`/properties${query ? '?' + query : ''}`);
       setProperties(Array.isArray(data) ? data : []);
@@ -55,14 +66,14 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    loadProperties(searchText, filterType, verifiedOnly, pricePreset);
-  }, [filterType, verifiedOnly, pricePreset]);
+    loadProperties(searchText, filterType, verifiedOnly, pricePreset, minBedrooms);
+  }, [filterType, verifiedOnly, pricePreset, minBedrooms]);
 
   const handleSearchChange = (text: string) => {
     setSearchText(text);
     if (searchTimer.current) clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(() => {
-      loadProperties(text, filterType, verifiedOnly, pricePreset);
+      loadProperties(text, filterType, verifiedOnly, pricePreset, minBedrooms);
     }, 400);
   };
 
@@ -76,7 +87,7 @@ export default function HomeScreen() {
   };
 
   const activeFiltersCount =
-    (filterType !== 'all' ? 1 : 0) + (verifiedOnly ? 1 : 0) + (pricePreset !== 0 ? 1 : 0);
+    (filterType !== 'all' ? 1 : 0) + (verifiedOnly ? 1 : 0) + (pricePreset !== 0 ? 1 : 0) + (minBedrooms !== '' ? 1 : 0);
 
   return (
     <View style={styles.container}>
@@ -136,6 +147,22 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* Bedrooms filter row */}
+      <View style={styles.bedroomBar}>
+        <Text style={styles.bedroomLabel}>Beds:</Text>
+        {BEDROOM_OPTIONS.map(opt => (
+          <TouchableOpacity
+            key={opt.value}
+            style={[styles.chip, minBedrooms === opt.value && styles.chipActive]}
+            onPress={() => setMinBedrooms(opt.value)}
+          >
+            <Text style={[styles.chipText, minBedrooms === opt.value && styles.chipTextActive]}>
+              {opt.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
       {/* Price dropdown */}
       {showPriceMenu && (
         <View style={styles.priceMenu}>
@@ -181,9 +208,8 @@ export default function HomeScreen() {
               : 'Properties will appear here once listed'}
           </Text>
           {activeFiltersCount > 0 && (
-            <TouchableOpacity
-              style={styles.clearFiltersBtn}
-              onPress={() => { setFilterType('all'); setVerifiedOnly(false); setPricePreset(0); setSearchText(''); }}
+            <TouchableOpacity style={styles.clearFiltersBtn}
+              onPress={() => { setFilterType('all'); setVerifiedOnly(false); setPricePreset(0); setSearchText(''); setMinBedrooms(''); }}
             >
               <Text style={styles.clearFiltersBtnText}>Clear all filters</Text>
             </TouchableOpacity>
@@ -230,7 +256,8 @@ const styles = StyleSheet.create({
   chipVerified: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { fontSize: 13, color: colors.text.secondary, fontWeight: '500' },
   chipTextActive: { color: colors.surface, fontWeight: '600' },
-  priceMenu: { position: 'absolute', top: 195, right: spacing.lg, backgroundColor: colors.surface, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border, zIndex: 100, elevation: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 8 },
+  bedroomBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.sm, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  bedroomLabel: { fontSize: 12, color: colors.text.secondary, fontWeight: '600', marginRight: spacing.xs }, { position: 'absolute', top: 195, right: spacing.lg, backgroundColor: colors.surface, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border, zIndex: 100, elevation: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 8 },
   priceOption: { paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
   priceOptionActive: { backgroundColor: colors.primary + '15' },
   priceOptionText: { fontSize: 14, color: colors.text.primary },
