@@ -8,6 +8,8 @@ import ProfileScreen from '../screens/ProfileScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import { ChatNavigator } from './ChatNavigator';
 import { CallNavigator } from './CallNavigator';
+import AgentDashboardScreen from '../screens/AgentDashboardScreen';
+import { useUser } from '../context/UserContext';
 import { colors, borderRadius, spacing } from '../theme/colors';
 import { getNotifications } from '../services/notificationService';
 import { NativeStorage } from '../services/storage.native';
@@ -18,6 +20,7 @@ const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
 export type AppTabsParamList = {
   Home: undefined;
+  Dashboard: undefined;
   Chat: undefined;
   Calls: undefined;
   Notifications: undefined;
@@ -57,6 +60,8 @@ function TabIcon({ focused, color, iconName, label }: TabIconProps) {
 }
 
 export default function AppTabs() {
+  const { user } = useUser();
+  const isAgent = user && ['Agent', 'Seller', 'Landlord'].includes(user.role);
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -89,16 +94,21 @@ export default function AppTabs() {
         component={HomeStack}
         options={{
           tabBarIcon: ({ focused, color, size }) => (
-            <TabIcon 
-              focused={focused} 
-              color={color} 
-              size={size} 
-              iconName="home" 
-              label="Home" 
-            />
+            <TabIcon focused={focused} color={color} size={size} iconName="home" label="Home" />
           ),
         }}
       />
+      {isAgent && (
+        <Tab.Screen
+          name="Dashboard"
+          component={AgentDashboardScreen}
+          options={{
+            tabBarIcon: ({ focused, color, size }) => (
+              <TabIcon focused={focused} color={color} size={size} iconName="bar-chart" label="Dashboard" />
+            ),
+          }}
+        />
+      )}
       <Tab.Screen 
         name="Chat" 
         component={ChatNavigator}
