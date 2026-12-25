@@ -18,6 +18,7 @@ import { ChatListScreen } from '../screens/chat/ChatListScreen';
 import SubmitReviewScreen from '../screens/SubmitReviewScreen';
 import BankAccountScreen from '../screens/BankAccountScreen';
 import AgentDashboardScreen from '../screens/AgentDashboardScreen';
+import EditPropertyScreen from '../screens/EditPropertyScreen';
 
 export type HomeStackParamList = {
   HomeMain: undefined;
@@ -31,6 +32,7 @@ export type HomeStackParamList = {
   DealStatus: { dealId: string; payment?: string };
   BankAccount: undefined;
   AgentDashboard: undefined;
+  EditProperty: { propertyId: string };
   RentVerification: { propertyId: string; propertyTitle: string; propertyAddress: string };
   ChatRoom: { chatRoomId: string; chatType: string; roomTitle: string; propertyId?: string };
   SubmitReview: { dealId: string; agentId: string; agentName: string };
@@ -165,6 +167,9 @@ export default function HomeStack() {
       />
       <Stack.Screen name="AgentDashboard" component={AgentDashboardScreen}
         options={{ title: 'My Dashboard', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
+      />
+      <Stack.Screen name="EditProperty" component={EditPropertyScreen}
+        options={{ title: 'Edit Listing', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}
       />
       <Stack.Screen name="KYCConsent" component={KYCConsentScreen}
         options={{ title: 'Identity Verification', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#374151', headerTitleStyle: { fontWeight: '600' } }}

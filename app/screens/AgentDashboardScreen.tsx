@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Platform,
+  ActivityIndicator, RefreshControl, Platform, Alert,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../services/api';
@@ -20,6 +20,9 @@ const STATUS_COLORS: Record<string, string> = {
   COMPLETED: '#2D6A4F',
   CANCELLED: '#C0392B',
   DISPUTED: '#C0392B',
+  Verified: '#2D6A4F',
+  Pending: '#C9A84C',
+  Unverified: '#C0392B',
 };
 
 function formatNaira(amount: number) {
@@ -40,22 +43,48 @@ type Props = { navigation: any };
 export default function AgentDashboardScreen({ navigation }: Props) {
   const { user } = useUser();
   const [data, setData] = useState<any>(null);
+  const [listings, setListings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     try {
       const token = await storage.getItem('sessionToken');
-      const res = await api.get<any>('/agent/dashboard', token || undefined);
-      setData(res);
+      const [dash, props] = await Promise.all([
+        api.get<any>('/agent/dashboard', token || undefined),
+        api.get<any>(`/properties?agentId=${user?.id}`, token || undefined),
+      ]);
+      setData(dash);
+      setListings(Array.isArray(props) ? props : []);
     } catch {
-      // fail silently — show stale data
+      // fail silently
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [user?.id]);
+
+  const handleDelete = (id: string, title: string) => {
+    Alert.alert('Delete Listing', `Delete "${title}"? This cannot be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete', style: 'destructive', onPress: async () => {
+          setDeletingId(id);
+          try {
+            const token = await storage.getItem('sessionToken');
+            await api.delete(`/properties/${id}`, token || undefined);
+            setListings(prev => prev.filter(p => p.id !== id));
+          } catch (e) {
+            Alert.alert('Error', e instanceof Error ? e.message : 'Failed to delete');
+          } finally {
+            setDeletingId(null);
+          }
+        },
+      },
+    ]);
+  };
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -81,8 +110,8 @@ export default function AgentDashboardScreen({ navigation }: Props) {
     >
       <Text style={styles.greeting}>Welcome, {user.name?.split(' ')[0]} 👋</Text>
 
-      {/* Listings */}
-      <Text style={styles.sectionTitle}>My Listings</Text>
+      {/* Listing Stats */}
+      <Text style={styles.sectionTitle}>Listing Stats</Text>
       <View style={styles.statsRow}>
         <StatCard label="Total" value={listingStats?.total ?? 0} />
         <StatCard label="Verified" value={listingStats?.verified ?? 0} color={colors.success} />
@@ -92,6 +121,38 @@ export default function AgentDashboardScreen({ navigation }: Props) {
       <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('CreateProperty')}>
         <Text style={styles.actionBtnText}>+ New Listing</Text>
       </TouchableOpacity>
+
+      {/* My Listings */}
+      {listings.length > 0 && (
+        <>
+          <Text style={styles.sectionTitle}>My Listings</Text>
+          {listings.map((p: any) => (
+            <View key={p.id} style={styles.listingCard}>
+              <View style={styles.listingInfo}>
+                <Text style={styles.listingTitle} numberOfLines={1}>{p.title}</Text>
+                <Text style={styles.listingMeta}>{p.location} · {formatNaira(p.price)}</Text>
+                <View style={[styles.statusBadge, { backgroundColor: (STATUS_COLORS[p.verified_status] ?? colors.gray[400]) + '20', alignSelf: 'flex-start', marginTop: 4 }]}>
+                  <Text style={[styles.statusText, { color: STATUS_COLORS[p.verified_status] ?? colors.gray[600] }]}>{p.verified_status}</Text>
+                </View>
+              </View>
+              <View style={styles.listingActions}>
+                <TouchableOpacity style={styles.editBtn} onPress={() => navigation.navigate('EditProperty', { propertyId: p.id })}>
+                  <Text style={styles.editBtnText}>Edit</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.deleteBtn}
+                  onPress={() => handleDelete(p.id, p.title)}
+                  disabled={deletingId === p.id}
+                >
+                  {deletingId === p.id
+                    ? <ActivityIndicator size="small" color={colors.error} />
+                    : <Text style={styles.deleteBtnText}>Delete</Text>}
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </>
+      )}
 
       {/* Deals */}
       <Text style={styles.sectionTitle}>My Deals</Text>
@@ -164,6 +225,26 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md, borderRadius: borderRadius.sm, alignItems: 'center',
   },
   actionBtnText: { color: colors.surface, fontWeight: '600', fontSize: 15 },
+  listingCard: {
+    backgroundColor: colors.surface, borderRadius: borderRadius.md,
+    padding: spacing.md, marginBottom: spacing.sm,
+    flexDirection: 'row', alignItems: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 2,
+  },
+  listingInfo: { flex: 1, marginRight: spacing.sm },
+  listingTitle: { fontSize: 14, fontWeight: '600', color: colors.text.primary },
+  listingMeta: { fontSize: 12, color: colors.text.secondary, marginTop: 2 },
+  listingActions: { flexDirection: 'column', gap: spacing.xs, alignItems: 'flex-end' },
+  editBtn: {
+    backgroundColor: colors.primary + '15', paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs, borderRadius: borderRadius.sm,
+  },
+  editBtnText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
+  deleteBtn: {
+    backgroundColor: colors.error + '15', paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs, borderRadius: borderRadius.sm, minWidth: 60, alignItems: 'center',
+  },
+  deleteBtnText: { color: colors.error, fontSize: 13, fontWeight: '600' },
   totalValueCard: {
     marginTop: spacing.md, backgroundColor: colors.success + '15',
     borderRadius: borderRadius.md, padding: spacing.lg,
