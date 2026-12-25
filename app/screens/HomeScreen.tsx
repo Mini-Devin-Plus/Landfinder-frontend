@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Alert, Modal, Platform } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import PropertyCard from '../components/PropertyCard';
 import LandfinderLogo from '../components/LandfinderLogo';
@@ -7,6 +7,10 @@ import { api } from '../services/api';
 import { useUser } from '../context/UserContext';
 import { RoleCapabilities } from '../utils/RoleCapabilities';
 import { colors, spacing, borderRadius } from '../theme/colors';
+import { NativeStorage } from '../services/storage.native';
+import { WebStorage } from '../services/storage.web';
+
+const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
 type FilterType = 'all' | 'sale' | 'rent';
 
@@ -39,6 +43,9 @@ export default function HomeScreen() {
   const [pricePreset, setPricePreset] = useState(0);
   const [showPriceMenu, setShowPriceMenu] = useState(false);
   const [minBedrooms, setMinBedrooms] = useState('');
+  const [savedSearches, setSavedSearches] = useState<any[]>([]);
+  const [showSavedModal, setShowSavedModal] = useState(false);
+  const [savingSearch, setSavingSearch] = useState(false);
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -69,12 +76,55 @@ export default function HomeScreen() {
     loadProperties(searchText, filterType, verifiedOnly, pricePreset, minBedrooms);
   }, [filterType, verifiedOnly, pricePreset, minBedrooms]);
 
+  useEffect(() => { loadSavedSearches(); }, [loadSavedSearches]);
+
   const handleSearchChange = (text: string) => {
     setSearchText(text);
     if (searchTimer.current) clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(() => {
       loadProperties(text, filterType, verifiedOnly, pricePreset, minBedrooms);
     }, 400);
+  };
+
+  const loadSavedSearches = useCallback(async () => {
+    try {
+      const token = await storage.getItem('sessionToken');
+      if (!token) return;
+      const data = await api.get<any>('/saved-searches', token);
+      setSavedSearches(data.searches || []);
+    } catch {}
+  }, []);
+
+  const handleSaveSearch = async () => {
+    if (activeFiltersCount === 0) return;
+    setSavingSearch(true);
+    try {
+      const token = await storage.getItem('sessionToken');
+      if (!token) { Alert.alert('Login required', 'Please log in to save searches'); return; }
+      const { min, max } = PRICE_PRESETS[pricePreset];
+      await api.post('/saved-searches', {
+        searchText: searchText.trim() || undefined,
+        type: filterType !== 'all' ? filterType : undefined,
+        minPrice: min || undefined,
+        maxPrice: max || undefined,
+        minBedrooms: minBedrooms || undefined,
+      }, token);
+      await loadSavedSearches();
+      Alert.alert('Saved!', "We'll notify you when new listings match this search.");
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Failed to save search');
+    } finally {
+      setSavingSearch(false);
+    }
+  };
+
+  const handleDeleteSavedSearch = async (id: string) => {
+    try {
+      const token = await storage.getItem('sessionToken');
+      if (!token) return;
+      await api.delete(`/saved-searches/${id}`, token);
+      setSavedSearches(prev => prev.filter(s => s.id !== id));
+    } catch {}
   };
 
   const handleAddProperty = () => {
@@ -186,12 +236,55 @@ export default function HomeScreen() {
           {loading ? 'Searching...' : `${properties.length} propert${properties.length === 1 ? 'y' : 'ies'}`}
           {activeFiltersCount > 0 ? ` · ${activeFiltersCount} filter${activeFiltersCount > 1 ? 's' : ''}` : ''}
         </Text>
-        {currentUser && RoleCapabilities.canListProperty(currentUser.role) && (
-          <TouchableOpacity style={styles.addButton} onPress={handleAddProperty}>
-            <Text style={styles.addButtonText}>+ Add Property</Text>
-          </TouchableOpacity>
-        )}
+        <View style={styles.resultsActions}>
+          {currentUser && activeFiltersCount > 0 && (
+            <TouchableOpacity style={styles.saveSearchBtn} onPress={handleSaveSearch} disabled={savingSearch}>
+              <Text style={styles.saveSearchBtnText}>{savingSearch ? '...' : '🔔 Save'}</Text>
+            </TouchableOpacity>
+          )}
+          {currentUser && savedSearches.length > 0 && (
+            <TouchableOpacity style={styles.savedListBtn} onPress={() => { loadSavedSearches(); setShowSavedModal(true); }}>
+              <Text style={styles.savedListBtnText}>📋 {savedSearches.length}</Text>
+            </TouchableOpacity>
+          )}
+          {currentUser && RoleCapabilities.canListProperty(currentUser.role) && (
+            <TouchableOpacity style={styles.addButton} onPress={handleAddProperty}>
+              <Text style={styles.addButtonText}>+ Add</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
+
+      {/* Saved Searches Modal */}
+      <Modal visible={showSavedModal} transparent animationType="slide" onRequestClose={() => setShowSavedModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Saved Searches</Text>
+              <TouchableOpacity onPress={() => setShowSavedModal(false)}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            {savedSearches.length === 0 ? (
+              <Text style={styles.modalEmpty}>No saved searches yet</Text>
+            ) : (
+              savedSearches.map(s => (
+                <View key={s.id} style={styles.savedRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.savedLabel}>{s.label}</Text>
+                    {s.last_notified_at && (
+                      <Text style={styles.savedMeta}>Last match: {new Date(s.last_notified_at).toLocaleDateString()}</Text>
+                    )}
+                  </View>
+                  <TouchableOpacity onPress={() => handleDeleteSavedSearch(s.id)} style={styles.savedDelete}>
+                    <Text style={styles.savedDeleteText}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
+          </View>
+        </View>
+      </Modal>
 
       {/* List */}
       {loading ? (
@@ -263,9 +356,25 @@ const styles = StyleSheet.create({
   priceOptionText: { fontSize: 14, color: colors.text.primary },
   priceOptionTextActive: { color: colors.primary, fontWeight: '700' },
   resultsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
-  resultsCount: { fontSize: 13, color: colors.text.secondary, fontWeight: '500' },
+  resultsCount: { fontSize: 13, color: colors.text.secondary, fontWeight: '500', flex: 1 },
+  resultsActions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  saveSearchBtn: { backgroundColor: colors.secondary + '20', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm, borderWidth: 1, borderColor: colors.secondary + '40' },
+  saveSearchBtnText: { color: colors.secondary, fontSize: 12, fontWeight: '700' },
+  savedListBtn: { backgroundColor: colors.primary + '15', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
+  savedListBtnText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
   addButton: { backgroundColor: colors.accent, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
   addButtonText: { color: colors.surface, fontSize: 13, fontWeight: '600' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalCard: { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: spacing.xl, paddingBottom: 40, maxHeight: '70%' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.lg },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text.primary },
+  modalClose: { fontSize: 18, color: colors.text.secondary, padding: spacing.sm },
+  modalEmpty: { fontSize: 14, color: colors.text.secondary, textAlign: 'center', paddingVertical: spacing.xl },
+  savedRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  savedLabel: { fontSize: 14, fontWeight: '600', color: colors.text.primary },
+  savedMeta: { fontSize: 12, color: colors.text.secondary, marginTop: 2 },
+  savedDelete: { padding: spacing.sm },
+  savedDeleteText: { color: colors.error, fontSize: 16, fontWeight: '700' },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { fontSize: 15, color: colors.text.secondary },
   listContent: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl },

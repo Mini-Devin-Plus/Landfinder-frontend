@@ -14,6 +14,7 @@ const TYPE_ICONS: Record<string, string> = {
   review_received: '⭐',
   deal_completed: '✅',
   enquiry_received: '📩',
+  saved_search_match: '🔔',
 };
 
 type Props = { navigation: any };
