@@ -6,6 +6,7 @@ import { NativeStorage } from '../services/storage.native';
 import { WebStorage } from '../services/storage.web';
 import { connectSocket, disconnectSocket } from '../services/chatService';
 import { registerPushToken } from '../services/notificationService';
+import { registerWebPush } from '../services/webPushService';
 
 const storage = Platform.OS === 'web' ? new WebStorage() : new NativeStorage();
 
@@ -34,6 +35,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         setUser(mapUser(data));
         connectSocket(token);
         registerPushToken(token);
+        if (Platform.OS === 'web') registerWebPush(token);
       }
     } catch {
       await storage.removeItem('sessionToken');
@@ -59,6 +61,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       setUser(mapUser(data.user));
       connectSocket(data.sessionToken);
       registerPushToken(data.sessionToken);
+      if (Platform.OS === 'web') registerWebPush(data.sessionToken);
     } finally {
       setLoading(false);
     }
@@ -80,6 +83,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       setUser(mapUser(data.user));
       connectSocket(data.sessionToken);
       registerPushToken(data.sessionToken);
+      if (Platform.OS === 'web') registerWebPush(data.sessionToken);
     } finally {
       setLoading(false);
     }
