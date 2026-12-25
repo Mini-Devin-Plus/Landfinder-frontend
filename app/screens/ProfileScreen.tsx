@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, Platform } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert, Share, Clipboard } from 'react-native';
 import { useUser } from '../context/UserContext';
 import { api } from '../services/api';
 import { NativeStorage } from '../services/storage.native';
@@ -32,12 +32,42 @@ export default function ProfileScreen({ navigation }: { navigation: any }) {
   const [saving, setSaving] = useState(false);
   const [deals, setDeals] = useState<any[]>([]);
   const [dealsLoading, setDealsLoading] = useState(true);
+  const [referralCode, setReferralCode] = useState<string | null>(null);
+  const [referralStats, setReferralStats] = useState<{ totalReferrals: number } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     if (user) { setName(user.name); setEmail(user.email || ''); }
     loadDeals();
+    loadReferral();
   }, [user]);
+
+  const loadReferral = useCallback(async () => {
+    try {
+      const token = await storage.getItem('sessionToken');
+      if (!token) return;
+      const [codeData, statsData] = await Promise.all([
+        api.get<any>('/referrals/my-code', token),
+        api.get<any>('/referrals/stats', token),
+      ]);
+      setReferralCode(codeData.referralCode);
+      setReferralStats({ totalReferrals: statsData.totalReferrals });
+    } catch {}
+  }, []);
+
+  const handleShareReferral = async () => {
+    if (!referralCode) return;
+    const msg = `Join Landfinder — Nigeria's trusted property platform! Use my referral code ${referralCode} when signing up. Download: https://landfinder.ng`;
+    try {
+      await Share.share({ message: msg });
+    } catch {}
+  };
+
+  const handleCopyCode = () => {
+    if (!referralCode) return;
+    Clipboard.setString(referralCode);
+    Alert.alert('Copied!', `Referral code ${referralCode} copied to clipboard.`);
+  };
 
   const loadDeals = useCallback(async () => {
     try {
@@ -242,6 +272,31 @@ export default function ProfileScreen({ navigation }: { navigation: any }) {
         )}
       </View>
 
+      {/* Referral */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Refer & Earn</Text>
+        <Text style={styles.verifyHint}>Share your referral code with friends. Every person who joins using your code counts toward your referral score.</Text>
+        {referralCode ? (
+          <View style={styles.referralBox}>
+            <Text style={styles.referralCode}>{referralCode}</Text>
+            <View style={styles.referralActions}>
+              <TouchableOpacity style={styles.copyBtn} onPress={handleCopyCode}>
+                <Text style={styles.copyBtnText}>Copy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.shareBtn} onPress={handleShareReferral}>
+                <Text style={styles.shareBtnText}>Share</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.md }} />
+        )}
+        {referralStats && referralStats.totalReferrals > 0 && (
+          <Text style={styles.referralCount}>👥 {referralStats.totalReferrals} {referralStats.totalReferrals === 1 ? 'person' : 'people'} joined using your code
+          </Text>
+        )}
+      </View>
+
       {/* Logout */}
       <View style={styles.section}>
         <TouchableOpacity
@@ -311,4 +366,12 @@ const styles = StyleSheet.create({
   logoutBtn: { backgroundColor: colors.error, paddingVertical: spacing.lg, borderRadius: borderRadius.md, alignItems: 'center' },
   logoutBtnDisabled: { backgroundColor: colors.gray[400] },
   logoutBtnText: { color: colors.surface, fontSize: 16, fontWeight: '700' },
+  referralBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.primary + '10', borderRadius: borderRadius.md, padding: spacing.lg, marginTop: spacing.md, borderWidth: 1, borderColor: colors.primary + '30' },
+  referralCode: { fontSize: 22, fontWeight: '800', color: colors.primary, letterSpacing: 2 },
+  referralActions: { flexDirection: 'row', gap: spacing.sm },
+  copyBtn: { backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
+  copyBtnText: { color: colors.surface, fontSize: 13, fontWeight: '600' },
+  shareBtn: { backgroundColor: colors.secondary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: borderRadius.sm },
+  shareBtnText: { color: colors.surface, fontSize: 13, fontWeight: '600' },
+  referralCount: { fontSize: 13, color: colors.accent, fontWeight: '600', marginTop: spacing.md },
 });

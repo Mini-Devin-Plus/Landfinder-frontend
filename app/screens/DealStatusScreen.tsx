@@ -41,6 +41,7 @@ export default function DealStatusScreen({ navigation, route }: Props) {
   const [deal, setDeal] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  const [disputing, setDisputing] = useState(false);
   const [documents, setDocuments] = useState<any[]>([]);
   const [checklist, setChecklist] = useState<any>(null);
   const [checklistState, setChecklistState] = useState({ documentsReviewed: false, inspectionDone: false, termsAgreed: false });
@@ -144,6 +145,28 @@ export default function DealStatusScreen({ navigation, route }: Props) {
     } finally {
       setSubmittingChecklist(false);
     }
+  };
+
+  const raiseDispute = () => {
+    Alert.prompt(
+      'Raise a Dispute',
+      'Describe the issue with this deal:',
+      async (reason) => {
+        if (!reason?.trim()) return;
+        setDisputing(true);
+        try {
+          const token = await storage.getItem('sessionToken');
+          await api.post(`/disputes/${dealId}`, { reason: reason.trim() }, token || undefined);
+          await loadDeal();
+          Alert.alert('Dispute Raised', 'Our team will review your dispute and contact both parties.');
+        } catch (err: any) {
+          Alert.alert('Error', err.message || 'Failed to raise dispute');
+        } finally {
+          setDisputing(false);
+        }
+      },
+      'plain-text'
+    );
   };
 
   const isBuyer = deal?.buyer_id === user?.id;
@@ -341,7 +364,20 @@ export default function DealStatusScreen({ navigation, route }: Props) {
         </TouchableOpacity>
       )}
 
-      {/* Cancel button — only for INITIATED or PENDING_PAYMENT */}
+      {/* Raise Dispute — FUNDED or CONFIRMED, not already DISPUTED */}
+      {['FUNDED', 'CONFIRMED'].includes(status) && (isBuyer || isSeller) && (
+        <TouchableOpacity
+          style={styles.disputeButton}
+          onPress={raiseDispute}
+          disabled={disputing}
+        >
+          {disputing
+            ? <ActivityIndicator color={colors.warning} />
+            : <Text style={styles.disputeButtonText}>⚠️ Raise a Dispute</Text>}
+        </TouchableOpacity>
+      )}
+
+      {/* Cancel button — only for INITIATED or PENDING_PAYMENT */}}
       {['INITIATED', 'PENDING_PAYMENT'].includes(status) && (
         <TouchableOpacity
           style={styles.cancelButton}
@@ -451,6 +487,8 @@ const styles = StyleSheet.create({
   actionButton: { margin: spacing.xl, backgroundColor: colors.accent, paddingVertical: spacing.lg, borderRadius: borderRadius.md, alignItems: 'center' },
   actionButtonDisabled: { backgroundColor: colors.gray[400] },
   actionButtonText: { color: colors.surface, fontSize: 16, fontWeight: '700' },
+  disputeButton: { marginHorizontal: spacing.xl, marginBottom: spacing.sm, paddingVertical: spacing.md, borderRadius: borderRadius.md, alignItems: 'center', borderWidth: 1, borderColor: colors.warning, backgroundColor: colors.warning + '10' },
+  disputeButtonText: { color: colors.warning, fontSize: 14, fontWeight: '600' },
   cancelButton: { marginHorizontal: spacing.xl, marginBottom: spacing.md, paddingVertical: spacing.md, alignItems: 'center' },
   cancelButtonText: { color: colors.error, fontSize: 14, fontWeight: '600' },
   reviewButton: { margin: spacing.xl, marginTop: 0, backgroundColor: colors.secondary + '20', paddingVertical: spacing.lg, borderRadius: borderRadius.md, alignItems: 'center', borderWidth: 1, borderColor: colors.secondary },
