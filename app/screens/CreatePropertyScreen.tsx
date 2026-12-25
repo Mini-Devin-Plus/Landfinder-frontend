@@ -19,6 +19,7 @@ export default function CreatePropertyScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const [hasActiveSubscription, setHasActiveSubscription] = useState(false);
+  const [listingCount, setListingCount] = useState(0);
   const [checkingSubscription, setCheckingSubscription] = useState(true);
   const [formData, setFormData] = useState({
     title: '',
@@ -36,8 +37,20 @@ export default function CreatePropertyScreen({ navigation }: Props) {
   }, []);
 
   const checkSubscriptionStatus = async () => {
-    setHasActiveSubscription(true);
-    setCheckingSubscription(false);
+    try {
+      const token = await storage.getItem('sessionToken');
+      if (!token) { setCheckingSubscription(false); return; }
+      const [subData, propsData] = await Promise.all([
+        api.get<any>('/subscriptions/status', token),
+        api.get<any>(`/properties?agentId=${currentUser?.id}`, token).catch(() => []),
+      ]);
+      setHasActiveSubscription(subData.isActive);
+      setListingCount(Array.isArray(propsData) ? propsData.length : 0);
+    } catch {
+      setHasActiveSubscription(false);
+    } finally {
+      setCheckingSubscription(false);
+    }
   };
 
   const pickImages = async () => {
@@ -114,8 +127,19 @@ export default function CreatePropertyScreen({ navigation }: Props) {
           [{ text: 'OK', onPress: () => navigation.goBack() }]
         );
       }
-    } catch (error) {
-      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to create property');
+    } catch (error: any) {
+      if (error?.message === 'starter_limit_reached') {
+        Alert.alert(
+          'Starter Limit Reached',
+          'Your free starter pack allows up to 2 listings. Subscribe to list more properties.',
+          [
+            { text: 'Later', style: 'cancel' },
+            { text: 'Subscribe', onPress: () => navigation.navigate('Subscription') },
+          ]
+        );
+      } else {
+        Alert.alert('Error', error instanceof Error ? error.message : 'Failed to create property');
+      }
     } finally {
       setLoading(false);
     }
@@ -331,6 +355,19 @@ export default function CreatePropertyScreen({ navigation }: Props) {
             {loading ? 'Creating Listing...' : 'Create Listing'}
           </Text>
         </TouchableOpacity>
+
+        {!hasActiveSubscription && (
+          <View style={styles.starterBanner}>
+            <Text style={styles.starterBannerText}>
+              Free starter: {listingCount}/2 listings used.{listingCount >= 2 ? ' Limit reached.' : ''}
+            </Text>
+            {listingCount >= 1 && (
+              <TouchableOpacity onPress={() => navigation.navigate('Subscription')}>
+                <Text style={styles.starterUpgradeLink}>Subscribe for unlimited →</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
       </View>
     </ScrollView>
   );
@@ -515,4 +552,14 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
+  starterBanner: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.warning + '18',
+    borderRadius: borderRadius.sm,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.warning + '40',
+  },
+  starterBannerText: { fontSize: 13, color: colors.warning, fontWeight: '600' },
+  starterUpgradeLink: { fontSize: 13, color: colors.primary, fontWeight: '700', marginTop: 4 },
 });

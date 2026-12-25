@@ -13,6 +13,7 @@ const TYPE_ICONS: Record<string, string> = {
   new_message: '💬',
   review_received: '⭐',
   deal_completed: '✅',
+  enquiry_received: '📩',
 };
 
 type Props = { navigation: any };
@@ -49,8 +50,10 @@ export default function NotificationsScreen({ navigation }: Props) {
     const data = item.data || {};
     if (data.dealId) {
       navigation.navigate('Home', { screen: 'HomeMain' });
-      // Small delay to ensure stack is ready
       setTimeout(() => navigation.navigate('DealStatus', { dealId: data.dealId }), 100);
+    } else if (data.roomId) {
+      navigation.navigate('Home', { screen: 'HomeMain' });
+      setTimeout(() => navigation.navigate('ChatRoom', { chatRoomId: data.roomId, chatType: 'direct', roomTitle: 'Chat', propertyId: data.propertyId }), 100);
     } else if (data.propertyId) {
       navigation.navigate('Home', { screen: 'HomeMain' });
       setTimeout(() => navigation.navigate('PropertyDetails', { propertyId: data.propertyId }), 100);

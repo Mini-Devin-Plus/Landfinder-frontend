@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Platform, Dimensions, FlatList } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Platform, Dimensions, FlatList, Modal, TextInput, Alert } from 'react-native';
 import { api } from '../services/api';
 import { useUser } from '../context/UserContext';
 import { colors, borderRadius, spacing } from '../theme/colors';
@@ -26,6 +26,9 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
   const [agent, setAgent] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [startingChat, setStartingChat] = useState(false);
+  const [enquireVisible, setEnquireVisible] = useState(false);
+  const [enquireMessage, setEnquireMessage] = useState('');
+  const [sendingEnquiry, setSendingEnquiry] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [savingToggle, setSavingToggle] = useState(false);
 
@@ -66,6 +69,28 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
       console.error('[SAVE]', err.message);
     } finally {
       setSavingToggle(false);
+    }
+  };
+
+  const handleSendEnquiry = async () => {
+    if (!enquireMessage.trim()) return;
+    setSendingEnquiry(true);
+    try {
+      const token = await storage.getItem('sessionToken');
+      if (!token) return;
+      const { roomId } = await api.post<any>('/chat/enquire', { propertyId, message: enquireMessage.trim() }, token);
+      setEnquireVisible(false);
+      setEnquireMessage('');
+      navigation.navigate('ChatRoom', {
+        chatRoomId: roomId,
+        chatType: 'direct',
+        roomTitle: `${agent?.name} — ${property?.title}`,
+        propertyId,
+      });
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Failed to send enquiry');
+    } finally {
+      setSendingEnquiry(false);
     }
   };
 
@@ -281,9 +306,12 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
         )}
       </View>
 
-      {/* Message Agent */}
+      {/* Enquire + Message Agent */}
       {!isOwner && agent && user && (
         <View style={styles.messageSection}>
+          <TouchableOpacity style={styles.enquireButton} onPress={() => setEnquireVisible(true)}>
+            <Text style={styles.enquireButtonText}>📩 Send Enquiry</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={styles.messageButton} onPress={handleMessageAgent} disabled={startingChat}>
             <Text style={styles.messageButtonText}>
               {startingChat ? 'Opening chat...' : `💬 Message ${agent.name}`}
@@ -291,6 +319,37 @@ export default function PropertyDetailsScreen({ route, navigation }: Props) {
           </TouchableOpacity>
         </View>
       )}
+
+      {/* Enquiry Modal */}
+      <Modal visible={enquireVisible} transparent animationType="slide" onRequestClose={() => setEnquireVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Send Enquiry</Text>
+            <Text style={styles.modalSubtitle}>{property?.title}</Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Hi, I'm interested in this property. Is it still available?"
+              value={enquireMessage}
+              onChangeText={setEnquireMessage}
+              multiline
+              numberOfLines={4}
+              autoFocus
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.modalCancel} onPress={() => { setEnquireVisible(false); setEnquireMessage(''); }}>
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalSend, (!enquireMessage.trim() || sendingEnquiry) && styles.modalSendDisabled]}
+                onPress={handleSendEnquiry}
+                disabled={!enquireMessage.trim() || sendingEnquiry}
+              >
+                <Text style={styles.modalSendText}>{sendingEnquiry ? 'Sending...' : 'Send'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Action Buttons */}
       <View style={styles.actionSection}>
@@ -351,9 +410,22 @@ const styles = StyleSheet.create({
   agentBadges: { flexDirection: 'row', gap: spacing.sm },
   trustBadge: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: borderRadius.sm },
   trustText: { color: colors.surface, fontSize: 12, fontWeight: '600' },
-  messageSection: { backgroundColor: colors.surface, marginTop: spacing.sm, padding: spacing.xl },
+  messageSection: { backgroundColor: colors.surface, marginTop: spacing.sm, padding: spacing.xl, gap: spacing.md },
+  enquireButton: { backgroundColor: colors.secondary, paddingVertical: spacing.lg, borderRadius: borderRadius.md, alignItems: 'center' },
+  enquireButtonText: { color: colors.surface, fontSize: 16, fontWeight: '600' },
   messageButton: { backgroundColor: colors.accent, paddingVertical: spacing.lg, borderRadius: borderRadius.md, alignItems: 'center' },
   messageButtonText: { color: colors.surface, fontSize: 16, fontWeight: '600' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalCard: { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: spacing.xl, paddingBottom: 40 },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text.primary, marginBottom: 4 },
+  modalSubtitle: { fontSize: 13, color: colors.text.secondary, marginBottom: spacing.lg },
+  modalInput: { borderWidth: 1, borderColor: colors.border, borderRadius: borderRadius.md, padding: spacing.md, fontSize: 15, minHeight: 100, textAlignVertical: 'top', backgroundColor: colors.background },
+  modalActions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
+  modalCancel: { flex: 1, paddingVertical: spacing.md, borderRadius: borderRadius.sm, alignItems: 'center', borderWidth: 1, borderColor: colors.border },
+  modalCancelText: { color: colors.text.secondary, fontWeight: '600' },
+  modalSend: { flex: 1, paddingVertical: spacing.md, borderRadius: borderRadius.sm, alignItems: 'center', backgroundColor: colors.primary },
+  modalSendDisabled: { backgroundColor: colors.gray[400] },
+  modalSendText: { color: colors.surface, fontWeight: '700' },
   actionSection: { backgroundColor: colors.surface, marginTop: spacing.sm, padding: spacing.xl, gap: spacing.md },
   rentButton: { backgroundColor: colors.success, paddingVertical: spacing.lg, borderRadius: borderRadius.md, alignItems: 'center' },
   rentButtonText: { color: colors.surface, fontSize: 16, fontWeight: '600' },
