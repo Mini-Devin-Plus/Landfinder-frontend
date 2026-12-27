@@ -1,26 +1,28 @@
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
+const fs = require('fs');
 
-const config = getDefaultConfig(__dirname);
+const appRoot = __dirname;
 
-// Add shared directory to watchFolders
-config.watchFolders = [
-  path.resolve(__dirname, '../shared')
-];
+// On EAS Build, shared/ is copied to ./shared-src by the pre-install hook.
+// Locally, it lives at ../shared.
+const sharedPath = fs.existsSync(path.resolve(appRoot, 'shared-src'))
+  ? path.resolve(appRoot, 'shared-src')
+  : path.resolve(appRoot, '../shared');
 
-// Configure resolver for shared imports
+const config = getDefaultConfig(appRoot);
+
+config.watchFolders = [sharedPath];
+
 config.resolver.alias = {
-  '@shared': path.resolve(__dirname, '../shared')
+  '@shared': sharedPath
 };
 
-// Ensure TypeScript files are transpiled
 config.resolver.sourceExts = ['js', 'jsx', 'ts', 'tsx', 'json'];
 config.resolver.platforms = ['ios', 'android', 'native', 'web'];
 
-// Ensure shared directory is included in transformation
 config.resolver.nodeModulesPaths = [
-  path.resolve(__dirname, 'node_modules'),
-  path.resolve(__dirname, '../node_modules')
+  path.resolve(appRoot, 'node_modules'),
 ];
 
 module.exports = config;

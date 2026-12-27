@@ -1,3 +1,11 @@
+const path = require('path');
+const fs = require('fs');
+
+const appRoot = __dirname;
+const sharedPath = fs.existsSync(path.resolve(appRoot, 'shared-src'))
+  ? './shared-src'
+  : '../shared';
+
 module.exports = function(api) {
   api.cache(true);
   return {
@@ -6,7 +14,7 @@ module.exports = function(api) {
       '@babel/plugin-proposal-class-static-block',
       ['module-resolver', {
         alias: {
-          '@shared': '../shared'
+          '@shared': sharedPath
         },
         extensions: ['.js', '.jsx', '.ts', '.tsx', '.json']
       }]
