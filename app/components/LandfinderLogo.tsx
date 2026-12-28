@@ -1,6 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { colors, borderRadius, spacing } from '../theme/colors';
+import { View, Text, StyleSheet, Image } from 'react-native';
+import { colors, spacing } from '../theme/colors';
 
 interface Props {
   size?: 'small' | 'medium' | 'large';
@@ -24,9 +24,11 @@ export default function LandfinderLogo({ size = 'medium', variant = 'horizontal'
   if (variant === 'stacked') {
     return (
       <View style={styles.stackedContainer}>
-        <View style={[styles.iconBox, { width: cfg.iconSize, height: cfg.iconSize, borderRadius: cfg.iconSize * 0.22 }]}>
-          <Text style={[styles.iconText, { fontSize: cfg.iconSize * 0.5 }]}>L</Text>
-        </View>
+        <Image
+          source={require('../assets/icon.png')}
+          style={{ width: cfg.iconSize, height: cfg.iconSize }}
+          resizeMode="contain"
+        />
         <Text style={[styles.title, { fontSize: cfg.titleSize, marginTop: spacing.md }]}>
           Land<Text style={styles.titleAccent}>finder</Text>
         </Text>
@@ -39,9 +41,11 @@ export default function LandfinderLogo({ size = 'medium', variant = 'horizontal'
 
   return (
     <View style={styles.horizontalContainer}>
-      <View style={[styles.iconBox, { width: cfg.iconSize, height: cfg.iconSize, borderRadius: cfg.iconSize * 0.22 }]}>
-        <Text style={[styles.iconText, { fontSize: cfg.iconSize * 0.5 }]}>L</Text>
-      </View>
+      <Image
+        source={require('../assets/icon.png')}
+        style={{ width: cfg.iconSize, height: cfg.iconSize }}
+        resizeMode="contain"
+      />
       <View style={[styles.textContainer, { marginLeft: spacing.sm }]}>
         <Text style={[styles.title, { fontSize: cfg.titleSize }]}>
           Land<Text style={styles.titleAccent}>finder</Text>
@@ -61,15 +65,6 @@ const styles = StyleSheet.create({
   },
   stackedContainer: {
     alignItems: 'center',
-  },
-  iconBox: {
-    backgroundColor: colors.secondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconText: {
-    color: colors.primary,
-    fontWeight: '800',
   },
   textContainer: {
     justifyContent: 'center',
