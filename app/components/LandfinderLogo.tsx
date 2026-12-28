@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { colors, borderRadius, spacing } from '../theme/colors';
 
 interface Props {
@@ -11,11 +11,11 @@ export default function LandfinderLogo({ size = 'medium', variant = 'horizontal'
   const getStyles = () => {
     switch (size) {
       case 'small':
-        return { logoSize: 32, titleSize: 18, subtitleSize: 10, gap: spacing.sm };
+        return { iconSize: 32, titleSize: 18, subtitleSize: 10 };
       case 'large':
-        return { logoSize: 280, titleSize: 40, subtitleSize: 16, gap: spacing.lg };
+        return { iconSize: 64, titleSize: 40, subtitleSize: 16 };
       default:
-        return { logoSize: 48, titleSize: 24, subtitleSize: 12, gap: spacing.md };
+        return { iconSize: 48, titleSize: 24, subtitleSize: 12 };
     }
   };
 
@@ -24,11 +24,9 @@ export default function LandfinderLogo({ size = 'medium', variant = 'horizontal'
   if (variant === 'stacked') {
     return (
       <View style={styles.stackedContainer}>
-        <Image
-          source={require('../assets/adaptive-icon.png')}
-          style={[styles.logoImage, { width: cfg.logoSize, height: cfg.logoSize }]}
-          resizeMode="contain"
-        />
+        <View style={[styles.iconBox, { width: cfg.iconSize, height: cfg.iconSize, borderRadius: cfg.iconSize * 0.22 }]}>
+          <Text style={[styles.iconText, { fontSize: cfg.iconSize * 0.5 }]}>L</Text>
+        </View>
         <Text style={[styles.title, { fontSize: cfg.titleSize, marginTop: spacing.md }]}>
           Land<Text style={styles.titleAccent}>finder</Text>
         </Text>
@@ -41,12 +39,10 @@ export default function LandfinderLogo({ size = 'medium', variant = 'horizontal'
 
   return (
     <View style={styles.horizontalContainer}>
-      <Image
-        source={require('../assets/adaptive-icon.png')}
-        style={[styles.logoImage, { width: cfg.logoSize, height: cfg.logoSize }]}
-        resizeMode="contain"
-      />
-      <View style={[styles.textContainer, { marginLeft: cfg.gap }]}>
+      <View style={[styles.iconBox, { width: cfg.iconSize, height: cfg.iconSize, borderRadius: cfg.iconSize * 0.22 }]}>
+        <Text style={[styles.iconText, { fontSize: cfg.iconSize * 0.5 }]}>L</Text>
+      </View>
+      <View style={[styles.textContainer, { marginLeft: spacing.sm }]}>
         <Text style={[styles.title, { fontSize: cfg.titleSize }]}>
           Land<Text style={styles.titleAccent}>finder</Text>
         </Text>
@@ -66,8 +62,14 @@ const styles = StyleSheet.create({
   stackedContainer: {
     alignItems: 'center',
   },
-  logoImage: {
-    borderRadius: borderRadius.sm,
+  iconBox: {
+    backgroundColor: colors.secondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconText: {
+    color: colors.primary,
+    fontWeight: '800',
   },
   textContainer: {
     justifyContent: 'center',
